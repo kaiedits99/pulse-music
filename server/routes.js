@@ -6,7 +6,7 @@ import crypto from 'crypto';
 import db, { uploadsDir } from './db.js';
 import { searchClause } from './search.js';
 import { hashPassword, verifyPassword, signToken, publicUser, parseGenres, authMiddleware, optionalAuth } from './auth.js';
-import { sendPasswordResetEmail, sendVerificationEmail } from './email.js';
+import { isEmailConfigured, sendPasswordResetEmail, sendVerificationEmail } from './email.js';
 import { storage, keepUploads, sendDownload, releaseMedia } from './media.js';
 import { describeLink, readLinkedFields, unsupportedProvider, parseYouTubeId, badRequest } from './youtube.js';
 import { dataSafety } from './persistence.js';
@@ -461,6 +461,13 @@ router.post('/auth/register', authRateLimit, wrap(async (req, res) => {
   db.prepare('INSERT INTO artists (name, user_id) VALUES (?,?)').run(aName, userId);
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+  if (!isEmailConfigured()) {
+    db.prepare('UPDATE users SET email_verified_at = ? WHERE id = ?').run(nowIso, userId);
+    const verifiedUser = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+    const token = signToken(verifiedUser);
+    setSessionCookie(req, res, token);
+    return res.status(201).json({ token, user: publicUser(verifiedUser) });
+  }
   try {
     await issueEmailAction(user, 'verify-email');
   } catch (error) {
@@ -500,7 +507,7 @@ router.post('/auth/login', loginRateLimit, wrap(async (req, res) => {
   if (!user || !(await verifyPassword(password, user.password_hash))) {
     return res.status(401).json({ error: 'Invalid username/email or password' });
   }
-  if (!user.email_verified_at) {
+  if (!user.email_verified_at && isEmailConfigured()) {
     return res.status(403).json({ error: 'Verify your email address before signing in.', code: 'EMAIL_NOT_VERIFIED' });
   }
   const token = signToken(user);
