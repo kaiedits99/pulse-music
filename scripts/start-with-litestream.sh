@@ -79,6 +79,10 @@ say "Restoring messages from the bucket, if a saved copy exists..."
 "$LITESTREAM_BIN" restore -config "$LITESTREAM_CONFIG" -if-db-not-exists -if-replica-exists "$PULSE_CHAT_DB_PATH" \
   || say "WARNING: messages could not be restored; starting with an empty message store."
 say "Starting Pulse under Litestream; database changes are copied to bucket \"$S3_BUCKET\"."
+if [ -f "$PULSE_DB_PATH" ] && [ -n "${PULSE_ADMIN_EMAIL:-}" ] && [ -n "${PULSE_ADMIN_PASSWORD:-}" ]; then
+  say "Provisioning admin account from PULSE_ADMIN_* environment variables..."
+  node scripts/provision-admin.mjs || say "WARNING: admin provisioning failed; continuing startup."
+fi
 # Tell the app (and /api/health) that the database really is being copied, so it can distinguish
 # "uploads are safe but accounts are not" from "everything is safe". Set only here, immediately before
 # the process that Litestream supervises is started.
