@@ -28,6 +28,11 @@ export function emailConfigurationErrors(env = process.env) {
   return errors;
 }
 
+export function isEmailConfigured(env = process.env) {
+  if (env.NODE_ENV === 'test') return Boolean(env.PULSE_TEST_EMAIL_DIR);
+  return emailConfigurationErrors(env).length === 0;
+}
+
 export function assertEmailConfiguration(env = process.env) {
   const errors = emailConfigurationErrors(env);
   if (errors.length) throw new Error(`Account email delivery is not configured: ${errors.join(', ')}`);
