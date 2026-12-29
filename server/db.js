@@ -99,6 +99,22 @@ CREATE TABLE IF NOT EXISTS songs (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Every participation on a track, one row per artist per role. A comma in an
+-- artist / producer / featuring field means "this is another artist", so each
+-- name gets its own profile and a credit row here. Artist libraries are built
+-- from this table: main artist, producers and featuring all count.
+CREATE TABLE IF NOT EXISTS song_credits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  song_id INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+  artist_id INTEGER NOT NULL REFERENCES artists(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_song_credits_unique ON song_credits(song_id, artist_id, role);
+CREATE INDEX IF NOT EXISTS idx_song_credits_artist ON song_credits(artist_id);
+CREATE INDEX IF NOT EXISTS idx_song_credits_song ON song_credits(song_id);
+
 CREATE TABLE IF NOT EXISTS playlists (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
@@ -260,6 +276,28 @@ if (!detailColumns.includes('release_year')) db.exec('ALTER TABLE songs ADD COLU
 if (!detailColumns.includes('album_number')) db.exec('ALTER TABLE songs ADD COLUMN album_number INTEGER');
 if (!detailColumns.includes('producers')) db.exec('ALTER TABLE songs ADD COLUMN producers TEXT');
 if (!detailColumns.includes('featured')) db.exec('ALTER TABLE songs ADD COLUMN featured TEXT');
+// Backfill song_credits from the text credits columns: each comma-separated name
+// becomes an artist profile (if new) and one credit row. Idempotent via the
+// unique index, so it only ever runs once per song/artist/role.
+const seedCredits = db.transaction(() => {
+  const rows = db.prepare('SELECT id, producers, featured FROM songs').all()
+    .filter((s) => s.producers || s.featured);
+  const findArtist = db.prepare('SELECT id FROM artists WHERE LOWER(name) = LOWER(?) LIMIT 1');
+  const insertArtist = db.prepare('INSERT INTO artists (name) VALUES (?)');
+  const insertCredit = db.prepare('INSERT OR IGNORE INTO song_credits (song_id, artist_id, role, position) VALUES (?,?,?,?)');
+  for (const s of rows) {
+    for (const [role, raw] of [['producer', s.producers], ['featured', s.featured]]) {
+      let position = 0;
+      for (const name of String(raw || '').split(/[,;]/).map((n) => n.trim().replace(/\s+/g, ' ').slice(0, 120)).filter(Boolean)) {
+        let a = findArtist.get(name);
+        if (!a) a = { id: insertArtist.run(name).lastInsertRowid };
+        insertCredit.run(s.id, a.id, role, position);
+        position += 1;
+      }
+    }
+  }
+});
+seedCredits();
 
 try {
   db.exec('CREATE INDEX IF NOT EXISTS idx_songs_is_public ON songs(is_public);');

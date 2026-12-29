@@ -283,11 +283,10 @@ function cleanAlbumNumber(value) {
 }
 
 /**
- * Producer / featuring credits: a comma- or semicolon-separated list of artist
- * names. Names are trimmed, de-duplicated case-insensitively and capped at ten,
- * so credits stay groupable and never overflow a column.
+ * Split a comma- or semicolon-separated credit string into individual artist
+ * names. A comma always means "another artist" — never one hyphenated blob.
  */
-function cleanArtistList(value) {
+function splitArtistNames(value) {
   const names = [];
   const seen = new Set();
   for (const part of String(value || '').split(/[,;]/)) {
@@ -295,7 +294,40 @@ function cleanArtistList(value) {
     const key = name.toLowerCase();
     if (name && !seen.has(key)) { seen.add(key); names.push(name); }
   }
-  return names.slice(0, 10).join(', ');
+  return names;
+}
+
+/** Producer / featuring credits: comma-separated, trimmed, de-duplicated, capped at ten. */
+function cleanArtistList(value) {
+  return splitArtistNames(value).slice(0, 10).join(', ');
+}
+
+/** Resolve comma-separated names to artist profiles, creating any that are new. */
+function resolveArtistNames(value) {
+  return splitArtistNames(value).map((name) => findOrCreateArtist(name));
+}
+
+/**
+ * Replace the song_credits rows for a song's roles with the names currently
+ * supplied. Every comma-separated name gets its own artist profile (created
+ * when new) and a credit row, so a track credits its full crew instead of one
+ * lumped artist. Roles omitted from `lists` keep their existing rows.
+ */
+function relinkSongCredits(songId, lists) {
+  if (!lists.length) return;
+  const roles = lists.map(([role]) => role);
+  db.transaction(() => {
+    db.prepare(`DELETE FROM song_credits WHERE song_id = ? AND role IN (${roles.map(() => '?').join(', ')})`)
+      .run(songId, ...roles);
+    const insert = db.prepare('INSERT OR IGNORE INTO song_credits (song_id, artist_id, role, position) VALUES (?,?,?,?)');
+    for (const [role, raw] of lists) {
+      let position = 0;
+      for (const name of splitArtistNames(raw)) {
+        insert.run(songId, findOrCreateArtist(name).id, role, position);
+        position += 1;
+      }
+    }
+  })();
 }
 
 /**
@@ -327,8 +359,8 @@ function resolveUploadAlbum(artistId, body, userId) {
  * creates a brand-new artist, so uploaders are never limited to a fixed list.
  */
 function resolveUploadArtist(req, body) {
-  const typed = normaliseArtistName(body.artist_name);
-  if (typed) return findOrCreateArtist(typed).id;
+  const names = splitArtistNames(body.artist_name);
+  if (names.length) return findOrCreateArtist(names[0]).id;
 
   let artistId = parseInt(body.artist_id, 10) || null;
   if (!artistId) {
@@ -998,6 +1030,10 @@ router.put('/admin/songs/:id', authMiddleware, requireAdmin, (req, res) => {
   if (!updates.length) return res.status(400).json({ error: 'No changes supplied' });
   vals.push(id);
   db.prepare(`UPDATE songs SET ${updates.join(', ')} WHERE id = ?`).run(...vals);
+  relinkSongCredits(id, [
+    ...(producers !== undefined ? [['producer', producers]] : []),
+    ...(featured !== undefined ? [['featured', featured]] : [])
+  ]);
   const updated = db.prepare('SELECT s.*, a.name artist_name FROM songs s LEFT JOIN artists a ON a.id = s.artist_id WHERE s.id = ?').get(id);
   res.json({ song: updated });
 });
@@ -1375,6 +1411,11 @@ router.post('/songs/import', authMiddleware, upload.array('audio', 10), keepUplo
     }
     const duration = wavDuration(file.path) || 0;
     const id = insert.run(title, artistId, albumId, trackGenre, duration, '/media/uploads/' + file.filename, req.user.id, trackIsPublic, trackYear, trackNumber, trackProducers, trackFeatured).lastInsertRowid;
+    relinkSongCredits(id, [
+      ['artist', meta.artist_name || req.body.artist_name],
+      ['producer', meta.producers || req.body.producers],
+      ['featured', meta.featured || req.body.featured]
+    ]);
     return getSong.get(id);
   }))();
   res.status(201).json({ imported, count: imported.length });
@@ -1427,6 +1468,13 @@ router.post('/songs', authMiddleware, upload.fields([{ name: 'audio', maxCount: 
     cleanReleaseYear(body.release_year), cleanAlbumNumber(body.album_number),
     cleanArtistList(body.producers), cleanArtistList(body.featured)
   );
+  // Every comma-separated name — the main artist's extras, producers, featuring —
+  // gets its own profile and a credit row, so all of them own the track in their libraries.
+  relinkSongCredits(info.lastInsertRowid, [
+    ['artist', body.artist_name],
+    ['producer', body.producers],
+    ['featured', body.featured]
+  ]);
 
   const s = db.prepare(`
     SELECT s.*, a.name artist_name, al.title album_title
@@ -1464,10 +1512,11 @@ router.put('/songs/:id', authMiddleware, upload.fields([{ name: 'audio', maxCoun
   const body = req.body;
   const title = body.title != null ? (body.title || '').trim() : existing.title;
   let artistId;
-  const typedArtist = normaliseArtistName(body.artist_name);
-  if (typedArtist) {
-    // re-typing the owner links to the existing profile or creates a new one
-    artistId = findOrCreateArtist(typedArtist).id;
+  const typedArtistNames = splitArtistNames(body.artist_name);
+  if (typedArtistNames.length) {
+    // re-typing the owner links to the existing profile or creates a new one;
+    // the first name owns the track, the rest become extra artist credits
+    artistId = findOrCreateArtist(typedArtistNames[0]).id;
   } else if (body.artist_id) {
     // explicitly changing the attributed artist requires owning that profile
     artistId = parseInt(body.artist_id, 10) || existing.artist_id;
@@ -1524,6 +1573,11 @@ router.put('/songs/:id', authMiddleware, upload.fields([{ name: 'audio', maxCoun
     body.featured !== undefined ? cleanArtistList(body.featured) : existing.featured,
     existing.id
   );
+  relinkSongCredits(existing.id, [
+    ...(body.artist_name !== undefined ? [['artist', body.artist_name]] : []),
+    ...(body.producers !== undefined ? [['producer', body.producers]] : []),
+    ...(body.featured !== undefined ? [['featured', body.featured]] : [])
+  ]);
   // Files that this edit replaced: the audio only when it was swapped for a link, the cover when replaced.
   releaseMedia([
     (audioFile || linked) && existing.file_path !== filePath ? existing.file_path : null,
@@ -1731,13 +1785,13 @@ router.get('/artists', optionalAuth, (req, res) => {
   const own = req.user ? artistForUser(req.user.id) : null;
   const ownArtistId = own ? own.id : -1;
 
-  let songCountWhere = 'WHERE s.artist_id = a.id AND s.is_public = 1';
+  let songCountWhere = 'WHERE (s.artist_id = a.id OR EXISTS (SELECT 1 FROM song_credits sc WHERE sc.song_id = s.id AND sc.artist_id = a.id)) AND s.is_public = 1';
   let songCountParams = [];
   if (req.user) {
     if (req.user.role === 'admin') {
-      songCountWhere = 'WHERE s.artist_id = a.id';
+      songCountWhere = 'WHERE s.artist_id = a.id OR EXISTS (SELECT 1 FROM song_credits sc WHERE sc.song_id = s.id AND sc.artist_id = a.id)';
     } else {
-      songCountWhere = 'WHERE s.artist_id = a.id AND (s.is_public = 1 OR s.uploaded_by = ? OR a.user_id = ?)';
+      songCountWhere = 'WHERE (s.artist_id = a.id OR EXISTS (SELECT 1 FROM song_credits sc WHERE sc.song_id = s.id AND sc.artist_id = a.id)) AND (s.is_public = 1 OR s.uploaded_by = ? OR a.user_id = ?)';
       songCountParams = [req.user.id, req.user.id];
     }
   }
@@ -1756,13 +1810,13 @@ router.get('/artists/:id', optionalAuth, (req, res) => {
   const own = req.user ? artistForUser(req.user.id) : null;
   const ownArtistId = own ? own.id : -1;
 
-  let songCountWhere = 'WHERE s.artist_id = a.id AND s.is_public = 1';
+  let songCountWhere = 'WHERE (s.artist_id = a.id OR EXISTS (SELECT 1 FROM song_credits sc WHERE sc.song_id = s.id AND sc.artist_id = a.id)) AND s.is_public = 1';
   let songCountParams = [];
   if (req.user) {
     if (req.user.role === 'admin') {
-      songCountWhere = 'WHERE s.artist_id = a.id';
+      songCountWhere = 'WHERE s.artist_id = a.id OR EXISTS (SELECT 1 FROM song_credits sc WHERE sc.song_id = s.id AND sc.artist_id = a.id)';
     } else {
-      songCountWhere = 'WHERE s.artist_id = a.id AND (s.is_public = 1 OR s.uploaded_by = ? OR a.user_id = ?)';
+      songCountWhere = 'WHERE (s.artist_id = a.id OR EXISTS (SELECT 1 FROM song_credits sc WHERE sc.song_id = s.id AND sc.artist_id = a.id)) AND (s.is_public = 1 OR s.uploaded_by = ? OR a.user_id = ?)';
       songCountParams = [req.user.id, req.user.id];
     }
   }
@@ -1773,14 +1827,16 @@ router.get('/artists/:id', optionalAuth, (req, res) => {
   `).get(...songCountParams, req.params.id);
   if (!a) return res.status(404).json({ error: 'Artist not found' });
 
-  let where = 's.artist_id = ? AND s.is_public = 1';
-  const params = [a.id];
+  // The artist's library is every track they appear on: as the main artist, a
+  // producer, or a featuring artist. EXISTS keeps each track listed once.
+  let where = '(s.artist_id = ? OR EXISTS (SELECT 1 FROM song_credits sc WHERE sc.song_id = s.id AND sc.artist_id = ?)) AND s.is_public = 1';
+  const params = [a.id, a.id];
   if (req.user) {
     if (req.user.role === 'admin') {
-      where = 's.artist_id = ?';
+      where = 's.artist_id = ? OR EXISTS (SELECT 1 FROM song_credits sc WHERE sc.song_id = s.id AND sc.artist_id = ?)';
     } else {
       // Named for the alias used by the songs query below (the artist is joined as a2 there).
-      where = 's.artist_id = ? AND (s.is_public = 1 OR s.uploaded_by = ? OR s.artist_id = ? OR a2.user_id = ?)';
+      where = '(s.artist_id = ? OR EXISTS (SELECT 1 FROM song_credits sc WHERE sc.song_id = s.id AND sc.artist_id = ?)) AND (s.is_public = 1 OR s.uploaded_by = ? OR s.artist_id = ? OR a2.user_id = ?)';
       params.push(req.user.id, ownArtistId, req.user.id);
     }
   }

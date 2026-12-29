@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 export default function ArtistField({ value, onChange, artists = [], listId = 'artist-options', label = 'Artist' }) {
   const { artist: ownArtist } = useAuth();
   const typed = value.trim();
+  const names = typed ? typed.split(/[,;]/).map((n) => n.trim()).filter(Boolean) : [];
   const match = typed ? artists.find((a) => a.name.toLowerCase() === typed.toLowerCase()) : null;
 
   let hint;
@@ -15,6 +16,10 @@ export default function ArtistField({ value, onChange, artists = [], listId = 'a
     hint = ownArtist
       ? `Defaults to your artist profile — ${ownArtist.name}. Type any name to change the owner.`
       : 'Type the artist who owns this — a new profile is created if the name is new.';
+  } else if (names.length > 1) {
+    // A comma means "another artist" — each name gets its own profile and
+    // appears on the track; the first one owns it.
+    hint = `Each name (${names.join(', ')}) becomes a separate artist profile. The first one owns the track, the others are credited on it.`;
   } else if (match) {
     hint = `Links to the existing artist profile — ${match.name}.`;
   } else {

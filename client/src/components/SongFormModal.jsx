@@ -135,12 +135,12 @@ export default function SongFormModal({ open, onClose, onSaved, song, artists, a
           <label className="field">
             <span>Producers (optional)</span>
             <ArtistField value={form.producers} onChange={(v) => set('producers', v)} artists={artists} listId="song-producer-options" label="Producers" />
-            <small className="muted">One or more producer names, separated by commas — matching names link to existing artist profiles.</small>
+            <small className="muted">One name per person, separated by commas — every name gets its own artist profile and is credited on the track.</small>
           </label>
           <label className="field">
             <span>Featuring (optional)</span>
             <ArtistField value={form.featured} onChange={(v) => set('featured', v)} artists={artists} listId="song-featured-options" label="Featuring" />
-            <small className="muted">Featured artists, separated by commas — they stay grouped with the artist on the track.</small>
+            <small className="muted">Featured artists, one name per comma — each gets its own profile and the song shows in their library.</small>
           </label>
         </div>
 

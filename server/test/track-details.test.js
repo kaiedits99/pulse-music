@@ -186,3 +186,90 @@ test('admin edits can set the expanded track details too', async () => {
   assert.equal(res.body.song.producers, 'Admin Producer');
   assert.equal(res.body.song.featured, 'Admin Feature');
 });
+
+async function artistByName(name) {
+  const res = await api('GET', '/api/artists');
+  assert.equal(res.status, 200);
+  return (res.body || []).find((a) => a.name === name);
+}
+
+async function artistLibrarySongIds(artistId) {
+  const res = await api('GET', `/api/artists/${artistId}`);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return (res.body.songs || []).map((s) => s.id);
+}
+
+test('a comma in the artist field makes each name a separate artist with a profile', async () => {
+  const token = await register('Crew Lead', 'crew_lead');
+  const res = await upload(token, { title: 'Crew Track', artist_name: 'Kay Beats, Nox, Velo' });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  // The first name owns the track; the rest are separate profiles, not one blob.
+  assert.equal(res.body.artist_name, 'Kay Beats');
+
+  const kay = await artistByName('Kay Beats');
+  const nox = await artistByName('Nox');
+  const velo = await artistByName('Velo');
+  assert.ok(kay && nox && velo, 'each comma-separated name got its own artist profile');
+  assert.equal(kay.id, res.body.artist_id);
+  assert.notEqual(nox.id, kay.id);
+  assert.notEqual(velo.id, kay.id);
+
+  // The song shows up in every artist's library, not just the owner's.
+  const songId = res.body.id;
+  for (const artist of [kay, nox, velo]) {
+    const library = await artistLibrarySongIds(artist.id);
+    assert.ok(library.includes(songId), `${artist.name}'s library includes the track`);
+  }
+});
+
+test('producer and featured artists also get the song in their library', async () => {
+  const token = await register('Credit Host', 'credit_host');
+  const res = await upload(token, {
+    title: 'Credited Track', artist_name: 'Credit Host',
+    producers: 'Beat Lord, Sample Kid', featured: 'Guest Voice'
+  });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  const songId = res.body.id;
+
+  for (const name of ['Beat Lord', 'Sample Kid', 'Guest Voice']) {
+    const artist = await artistByName(name);
+    assert.ok(artist, `${name} has a profile`);
+    const library = await artistLibrarySongIds(artist.id);
+    assert.ok(library.includes(songId), `${name}'s library includes the track`);
+  }
+
+  // The main artist still sees it too, listed exactly once.
+  const host = await artistByName('Credit Host');
+  const library = await artistLibrarySongIds(host.id);
+  assert.equal(library.filter((id) => id === songId).length, 1, 'no duplicate rows in the library');
+});
+
+test('editing credits replaces them, so old artists lose the track from their library', async () => {
+  const token = await register('Relink Host', 'relink_host');
+  const created = await upload(token, {
+    title: 'Relink Track', artist_name: 'Relink Host', producers: 'Old Producer'
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const songId = created.body.id;
+
+  const oldProducer = await artistByName('Old Producer');
+  assert.ok(oldProducer, 'Old Producer was created');
+  assert.ok((await artistLibrarySongIds(oldProducer.id)).includes(songId));
+
+  const res = await api('PUT', `/api/songs/${songId}`, {
+    token,
+    form: (() => {
+      const form = new FormData();
+      form.append('producers', 'New Producer');
+      return form;
+    })()
+  });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.producers, 'New Producer');
+
+  // Old credit replaced: the old producer no longer owns the track in their library.
+  assert.ok(!(await artistLibrarySongIds(oldProducer.id)).includes(songId));
+  const newProducer = await artistByName('New Producer');
+  assert.ok(newProducer, 'New Producer got a profile');
+  assert.ok((await artistLibrarySongIds(newProducer.id)).includes(songId));
+});

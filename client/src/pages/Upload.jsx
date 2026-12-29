@@ -482,7 +482,7 @@ export default function Upload() {
                       listId="upload-producer-options"
                       label="Producers"
                     />
-                    <small className="muted">Producer names, separated by commas — matching names link to existing artist profiles.</small>
+                    <small className="muted">Producer names, one per comma — every name gets its own artist profile and is credited on the track.</small>
                   </label>
                   <label className="field">
                     <span>Featuring (optional)</span>
@@ -493,7 +493,7 @@ export default function Upload() {
                       listId="upload-featured-options"
                       label="Featuring"
                     />
-                    <small className="muted">Featured artists, separated by commas — they stay grouped with the artist on the track.</small>
+                    <small className="muted">Featured artists, one per comma — each gets its own profile and the song shows in their library.</small>
                   </label>
                 </div>
               </>
