@@ -20,6 +20,13 @@ test('the library is massive and includes the genres that used to be forced into
   }
   assert.ok(ALL_GENRES.some((g) => g.includes('Metal')), 'metal family should be represented');
   assert.ok(GENRE_GROUPS.length >= 12, 'genres should be grouped for a scannable picker');
+  const phonkGroup = GENRE_GROUPS.find((g) => g.label === 'Phonk');
+  assert.ok(phonkGroup, 'Phonk should be its own top-level category');
+  for (const sub of ['Drift Phonk', 'Aggressive Phonk', 'Reverse Phonk', 'Velo Phonk', 'Brazilian Phonk', 'Memphis Phonk']) {
+    assert.ok(phonkGroup.genres.includes(sub), `Phonk category should include ${sub}`);
+  }
+  const hipHopGroup = GENRE_GROUPS.find((g) => g.label === 'Hip-Hop & Rap');
+  assert.ok(!hipHopGroup.genres.some((g) => g.toLowerCase().includes('phonk')), 'phonk no longer lives inside Hip-Hop & Rap');
   assert.equal(new Set(ALL_GENRES).size, ALL_GENRES.length, 'library must have no duplicate entries');
   for (const popular of POPULAR_GENRES) {
     assert.ok(ALL_GENRES.includes(popular), `popular pick ${popular} must exist in the library`);
@@ -41,13 +48,15 @@ test('normalizeGenre canonicalises known spellings and preserves custom genres',
   assert.equal(normalizeGenre('R&B/Soul'), 'R&B / Soul');
   assert.equal(normalizeGenre('Drum & Bass'), 'Drum and Bass');
   assert.equal(normalizeGenre('kpop'), 'K-Pop');
+  assert.equal(normalizeGenre('velo'), 'Velo Phonk');
+  assert.equal(normalizeGenre('drift'), 'Drift Phonk');
   assert.equal(normalizeGenre('DnB'), 'Drum and Bass');
   assert.equal(normalizeGenre('  Wiggle   Room  '), 'Wiggle Room');
   assert.equal(normalizeGenre(''), '');
   assert.equal(normalizeGenre(null), '');
   assert.equal(isCanonicalGenre('phonk'), true);
   assert.equal(isCanonicalGenre('Wiggle Room'), false);
-  assert.equal(genreGroupLabel('phonk'), 'Hip-Hop & Rap');
+  assert.equal(genreGroupLabel('phonk'), 'Phonk');
   assert.equal(genreGroupLabel('Wiggle Room'), null);
 });
 
@@ -55,7 +64,9 @@ test('genreMatchNeedles widens broad tastes and keeps specific picks specific', 
   assert.deepEqual(genreMatchNeedles('Pop'), { exact: [], contains: ['Pop'] });
   assert.ok(genreMatchNeedles('Rock').contains.includes('Metal'), 'Rock fans should get metal');
   assert.ok(genreMatchNeedles('EDM').exact.includes('Deep House'));
-  assert.deepEqual(genreMatchNeedles('Phonk'), { exact: ['Phonk'], contains: ['Phonk'] });
+  const phonkNeedles = genreMatchNeedles('Phonk');
+  assert.ok(phonkNeedles.contains.includes('Phonk'));
+  assert.ok(phonkNeedles.exact.includes('Drift Phonk') && phonkNeedles.exact.includes('Velo Phonk') && phonkNeedles.exact.includes('Aggressive Phonk'));
   assert.deepEqual(genreMatchNeedles('Other').exact, [
     'Afrobeats', 'Afropop', 'Afro-fusion', 'Amapiano', 'R&B / Soul', 'Soul', 'Funk', 'Neo Soul', 'Gospel', 'Other',
   ], 'legacy Other favorites keep matching the sounds they used to mean');

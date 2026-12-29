@@ -23,12 +23,21 @@ export const GENRE_GROUPS = [
   {
     label: 'Hip-Hop & Rap',
     genres: [
-      'Hip-Hop', 'Rap', 'Trap', 'Phonk', 'Drift Phonk', 'Brazilian Phonk', 'Boom Bap',
+      'Hip-Hop', 'Rap', 'Trap', 'Boom Bap',
       'Old School Hip-Hop', 'East Coast Hip-Hop', 'West Coast Hip-Hop', 'Southern Hip-Hop',
       'Midwest Hip-Hop', 'Dirty South', 'Crunk', 'Hyphy', 'G-Funk', 'Gangsta Rap',
       'Conscious Hip-Hop', 'Alternative Hip-Hop', 'Jazz Rap', 'Horrorcore', 'Hardcore Hip-Hop',
       'Melodic Rap', 'Emo Rap', 'Trap Soul', 'UK Hip-Hop', 'UK Drill', 'Drill', 'Chicago Drill',
       'New York Drill', 'Afro Drill', 'Grime', 'Plugg', 'Rage Rap', 'Miami Bass',
+    ],
+  },
+  {
+    label: 'Phonk',
+    genres: [
+      'Phonk', 'Drift Phonk', 'Aggressive Phonk', 'Brazilian Phonk', 'Memphis Phonk',
+      'House Phonk', 'Trap Phonk', 'Dark Phonk', 'Melodic Phonk', 'Night Drive Phonk',
+      'Epic Phonk', 'Chill Phonk', 'Lo-Fi Phonk', 'Horror Phonk', 'Vapor Phonk',
+      'Japanese Phonk', 'Slowed Phonk', 'Sped Up Phonk', 'Reverse Phonk', 'Velo Phonk',
     ],
   },
   {
@@ -161,7 +170,7 @@ export const ALL_GENRES = GENRE_GROUPS.flatMap((group) => group.genres);
 
 /** Quick picks shown first in the favorite-genre picker (all must exist in ALL_GENRES). */
 export const POPULAR_GENRES = [
-  'Afrobeats', 'Afropop', 'Afro-fusion', 'Amapiano', 'Hip-Hop', 'Trap', 'Phonk', 'Drill',
+  'Afrobeats', 'Afropop', 'Afro-fusion', 'Amapiano', 'Hip-Hop', 'Trap', 'Phonk', 'Drift Phonk', 'Drill',
   'UK Drill', 'Grime', 'R&B / Soul', 'Neo Soul', 'Pop', 'Indie', 'Indie Pop', 'Indie Rock',
   'Alternative Rock', 'Rock', 'Metal', 'Punk Rock', 'K-Pop', 'J-Pop', 'EDM', 'House', 'Techno',
   'Drum and Bass', 'Dubstep', 'Afro House', 'Jazz', 'Gospel', 'Latin Pop', 'Reggaeton',
@@ -186,6 +195,9 @@ const GENRE_ALIASES = {
   rapmusic: 'Rap',
   trapmusic: 'Trap',
   phonkmusic: 'Phonk',
+  drift: 'Drift Phonk',
+  velo: 'Velo Phonk',
+  reversedphonk: 'Reverse Phonk',
   afrobeatsmusic: 'Afrobeats',
   housemusic: 'House',
   technomusic: 'Techno',
@@ -277,6 +289,8 @@ export function genreMatchNeedles(favorite) {
     case 'hiphop':
     case 'rap':
       return { exact: groupGenres('Hip-Hop & Rap'), contains: [] };
+    case 'phonk':
+      return { exact: groupGenres('Phonk'), contains: ['Phonk'] };
     case 'other':
       // Legacy favorite from the old 7-option picker, where "Other" was documented as
       // Afrobeats / R&B / Soul / Fusion. Keep matching those (plus Other itself, which
