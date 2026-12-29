@@ -4,10 +4,10 @@ import Icon from './Icon.jsx';
 import { Spinner } from './ui.jsx';
 import ArtistField from './ArtistField.jsx';
 import LinkedTrackField from './LinkedTrackField.jsx';
+import GenreSelect from './GenreSelect.jsx';
 import { api } from '../api.js';
 import { useToast } from '../context/ToastContext.jsx';
 
-const GENRES = ['Afrobeats', 'Afropop', 'R&B / Soul', 'Afro-fusion', 'Indie Rock', 'Indie Pop', 'Indie Folk', 'Synthpop', 'Alt Pop', 'Indie Dance', 'Electronic', 'Hip-Hop', 'Jazz', 'Gospel', 'Other'];
 
 export default function SongFormModal({ open, onClose, onSaved, song, artists, albums, defaultArtistId }) {
   const { toast } = useToast();
@@ -106,10 +106,7 @@ export default function SongFormModal({ open, onClose, onSaved, song, artists, a
 
         <label className="field">
           <span>Genre</span>
-          <select value={form.genre} onChange={(e) => set('genre', e.target.value)}>
-            <option value="">— Select genre —</option>
-            {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
-          </select>
+          <GenreSelect value={form.genre} onChange={(v) => set('genre', v)} />
         </label>
 
         <div className="field">

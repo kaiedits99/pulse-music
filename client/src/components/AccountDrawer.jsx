@@ -7,6 +7,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { api } from '../api.js';
 import { initials } from '../format.js';
+import GenreSelect from './GenreSelect.jsx';
 
 export default function AccountDrawer({ open, onClose }) {
   const { user, artist, logout, refreshArtist } = useAuth();
@@ -109,7 +110,7 @@ export default function AccountDrawer({ open, onClose }) {
               </label>
               <label className="field">
                 <span>Genre</span>
-                <input value={form.genre} onChange={(e) => setForm({ ...form, genre: e.target.value })} />
+                <GenreSelect value={form.genre} onChange={(v) => setForm({ ...form, genre: v })} />
               </label>
               <label className="field">
                 <span>Bio</span>

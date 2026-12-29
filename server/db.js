@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { foldText } from './search.js';
+import { normalizeGenre } from '../client/src/genres.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Account data and uploaded media are private to the service process on POSIX hosts.
 // This also protects SQLite files created later (including WAL sidecars) by default.
@@ -371,5 +372,70 @@ async function __maybeStartFallback() {
   }
 }
 __maybeStartFallback().catch(() => {});
+
+/**
+ * Genre canonicalisation migration (idempotent): brings every stored genre — songs,
+ * albums, artists, users' favorite genres — onto the shared library spelling, so
+ * "hiphop", "R&B/Soul" and "PHONK" collapse into one discoverable tag instead of
+ * fragmenting the Browse grid. Custom genres the library doesn't know are preserved
+ * verbatim (trimmed). Rows whose value doesn't change aren't rewritten, so this is a
+ * no-op after the first boot.
+ */
+function canonicalizeTableGenres(table) {
+  const rows = db.prepare(`SELECT id, genre FROM ${table} WHERE genre IS NOT NULL AND genre != ''`).all();
+  const update = db.prepare(`UPDATE ${table} SET genre = ? WHERE id = ?`);
+  let changed = 0;
+  db.transaction(() => {
+    for (const row of rows) {
+      const canonical = normalizeGenre(row.genre);
+      if (canonical && canonical !== row.genre) {
+        update.run(canonical, row.id);
+        changed += 1;
+      }
+    }
+  })();
+  return changed;
+}
+
+function canonicalizeFavoriteGenres() {
+  const rows = db.prepare("SELECT id, favorite_genres FROM users WHERE favorite_genres IS NOT NULL AND favorite_genres != ''").all();
+  const update = db.prepare('UPDATE users SET favorite_genres = ? WHERE id = ?');
+  let changed = 0;
+  db.transaction(() => {
+    for (const row of rows) {
+      let list = [];
+      try {
+        const parsed = JSON.parse(row.favorite_genres);
+        if (Array.isArray(parsed)) list = parsed;
+      } catch { /* fall through to the comma-split form */ }
+      if (!list.length) list = String(row.favorite_genres).split(',');
+      const normalized = [];
+      const seen = new Set();
+      for (const entry of list) {
+        const genre = normalizeGenre(entry);
+        if (genre && !seen.has(genre)) {
+          seen.add(genre);
+          normalized.push(genre);
+        }
+      }
+      if (!normalized.length) continue;
+      const json = JSON.stringify(normalized);
+      if (json !== row.favorite_genres) {
+        update.run(json, row.id);
+        changed += 1;
+      }
+    }
+  })();
+  return changed;
+}
+
+try {
+  const n = canonicalizeTableGenres('songs') + canonicalizeTableGenres('albums') + canonicalizeTableGenres('artists');
+  const m = canonicalizeFavoriteGenres();
+  if (n || m) console.log(`[pulse] Canonicalised genres: ${n} profile(s), ${m} favorite-genre list(s).`);
+} catch (err) {
+  // Genre cleanup must never block boot — worst case the new UI simply shows "(current)".
+  console.error('[pulse] Genre canonicalisation skipped:', err.message);
+}
 
 export default db;

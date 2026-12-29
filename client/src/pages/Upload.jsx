@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import { Spinner, PageHero, SectionHead } from '../components/ui.jsx';
 import ArtistField from '../components/ArtistField.jsx';
+import GenreSelect from '../components/GenreSelect.jsx';
 import LinkedTrackField from '../components/LinkedTrackField.jsx';
 import { api } from '../api.js';
 import { useToast } from '../context/ToastContext.jsx';
@@ -10,7 +11,6 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { formatBytes } from '../format.js';
 import { AUDIO_ACCEPT, takeFiles } from '../uploadHandoff.js';
 
-const GENRES = ['Afrobeats', 'Afropop', 'R&B / Soul', 'Afro-fusion', 'Indie Rock', 'Indie Pop', 'Indie Folk', 'Synthpop', 'Alt Pop', 'Indie Dance', 'Electronic', 'Hip-Hop', 'Jazz', 'Gospel', 'Other'];
 const AUDIO_RE = /\.(wav|mp3|m4a|ogg|flac|aac)$/i;
 
 export default function Upload() {
@@ -267,13 +267,11 @@ export default function Upload() {
                   </label>
                   <label className="field">
                     <span>Genre</span>
-                    <select
+                    <GenreSelect
                       value={meta.genre}
-                      onChange={(e) => setTrackMetadata((items) => items.map((item, i) => (i === index ? { ...item, genre: e.target.value } : item)))}
-                    >
-                      <option value="">Use common genre</option>
-                      {GENRES.map((genre) => <option key={genre} value={genre}>{genre}</option>)}
-                    </select>
+                      placeholder="Use common genre"
+                      onChange={(v) => setTrackMetadata((items) => items.map((item, i) => (i === index ? { ...item, genre: v } : item)))}
+                    />
                   </label>
                   <label className="field">
                     <span>Visibility</span>
@@ -388,12 +386,9 @@ export default function Upload() {
 
             <label className="field">
               <span>{isBulk ? 'Common genre' : 'Genre'}</span>
-              <select value={form.genre} onChange={(e) => setForm((f) => ({ ...f, genre: e.target.value }))}>
-                <option value="">— Select genre —</option>
-                {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
-              </select>
+              <GenreSelect value={form.genre} onChange={(v) => setForm((f) => ({ ...f, genre: v }))} />
             </label>
-            <p className="field-hint">Genre powers your recommendations and the Browse grid on Home.</p>
+            <p className="field-hint">Hundreds of genres, grouped — or pick “Custom genre…” for anything niche. Genre powers your recommendations and the Browse grid on Home.</p>
           </section>
         </div>
 

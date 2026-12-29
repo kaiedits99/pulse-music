@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
+import GenreSelect from '../components/GenreSelect.jsx';
 import { PageHero, SectionHead, EmptyState, Spinner } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -492,9 +493,10 @@ export default function Admin() {
                 <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--muted)' }}>Title</span>
                 <input value={editForm.title} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))} maxLength={200} style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--card-2)', fontSize: 14 }} placeholder="Song title" />
               </label>
-              <label style={{ display: 'grid', gap: 6 }}>
-                <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--muted)' }}>Genre</span>
-                <input value={editForm.genre} onChange={e => setEditForm(f => ({ ...f, genre: e.target.value }))} maxLength={80} style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--card-2)', fontSize: 14 }} placeholder="e.g. Afrobeats" />
+              <label className="field">
+                <span>Genre</span>
+                <GenreSelect value={editForm.genre} onChange={(v) => setEditForm(f => ({ ...f, genre: v }))} placeholder="e.g. Phonk" />
+                <small className="muted">Retag mistagged tracks (e.g. phonks sitting in “Other”) straight from the full library, or type a custom genre.</small>
               </label>
               <label style={{ display: 'grid', gap: 6 }}>
                 <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--muted)' }}>Artist name (updates the linked artist profile)</span>
