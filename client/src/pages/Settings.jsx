@@ -9,19 +9,10 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { useInstallPrompt } from '../hooks/useInstallPrompt.js';
 import { initials, formatBytes } from '../format.js';
+import GenreSelect, { FavoriteGenrePicker } from '../components/GenreSelect.jsx';
 import { clearAllDownloads, downloadedSongs, downloadedPlaylists, OFFLINE_EVENT } from '../offline.js';
 import { APP_VERSION, checkForUpdate, RELEASES_PAGE } from '../appVersion.js';
 import { isNative, openExternal } from '../native.js';
-
-const GENRE_OPTIONS = [
-  { id: 'Pop', name: 'Pop', desc: 'Vocal anthems & modern hooks', icon: 'music' },
-  { id: 'Indie', name: 'Indie', desc: 'Acoustic warmth & indie anthems', icon: 'wave' },
-  { id: 'Alternative Rock', name: 'Alternative Rock', desc: 'Electric energy & driving guitars', icon: 'sparkle' },
-  { id: 'Rock', name: 'Rock', desc: 'Stadium anthems & powerful riffs', icon: 'trending' },
-  { id: 'K-Pop', name: 'K-Pop', desc: 'Upbeat dance & melodic hooks', icon: 'heart' },
-  { id: 'EDM', name: 'EDM', desc: 'Electronic euphoria & festival drops', icon: 'wave' },
-  { id: 'Other', name: 'Other', desc: 'Afrobeats, R&B, Soul & Fusion', icon: 'sparkle' }
-];
 
 export default function Settings() {
   const { user, artist, refreshArtist, updatePreferences, logout } = useAuth();
@@ -104,18 +95,6 @@ export default function Settings() {
         setUnameStatus({ checking: false, available: null, reason: '' });
       }
     }, 280);
-  };
-
-  const toggleGenre = (genreId) => {
-    if (selectedGenres.includes(genreId)) {
-      setSelectedGenres(selectedGenres.filter((g) => g !== genreId));
-    } else {
-      if (selectedGenres.length >= 3) {
-        toast('You can pick up to 3 favorite genres', 'info');
-        return;
-      }
-      setSelectedGenres([...selectedGenres, genreId]);
-    }
   };
 
   const savePreferences = async (e) => {
@@ -244,30 +223,12 @@ export default function Settings() {
         <p className="panel-desc">Choose <strong>1 to 3 favorite genres</strong> to customise the music recommended to you across Pulse.</p>
 
         <form onSubmit={savePreferences} className="form">
-          <div className="genre-picker-grid">
-            {GENRE_OPTIONS.map((g) => {
-              const isSelected = selectedGenres.includes(g.id);
-              const isMaxAndNotSelected = selectedGenres.length >= 3 && !isSelected;
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  className={`genre-card ${isSelected ? 'selected' : ''} ${isMaxAndNotSelected ? 'dimmed' : ''}`}
-                  onClick={() => toggleGenre(g.id)}
-                >
-                  <div className="gc-header">
-                    <span className="gc-icon-badge"><Icon name={g.icon} size={18} /></span>
-                    <span className={`gc-check-circle ${isSelected ? 'checked' : ''}`}>
-                      {isSelected && <Icon name="check" size={14} />}
-                    </span>
-                  </div>
-                  <span className="gc-name">{g.name}</span>
-                  <span className="gc-desc">{g.desc}</span>
-                </button>
-              );
-            })}
-          </div>
+          <FavoriteGenrePicker
+            value={selectedGenres}
+            onChange={setSelectedGenres}
+            max={3}
+            onLimitReached={() => toast('You can pick up to 3 favorite genres', 'info')}
+          />
 
           <div className="modal-actions" style={{ marginTop: 16 }}>
             <button type="submit" className="btn btn-primary" disabled={savingPrefs || selectedGenres.length === 0}>
@@ -334,7 +295,7 @@ export default function Settings() {
                 <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
               </label>
               <label className="field"><span>Genre</span>
-                <input value={form.genre} onChange={(e) => setForm((f) => ({ ...f, genre: e.target.value }))} placeholder="Afrobeats" />
+                <GenreSelect value={form.genre} onChange={(v) => setForm((f) => ({ ...f, genre: v }))} placeholder="Afrobeats" />
               </label>
             </div>
             <label className="field"><span>Country</span>

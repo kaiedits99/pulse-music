@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { hashPassword, verifyPassword } from './passwords.js';
 import db from './db.js';
+import { normalizeGenre } from '../client/src/genres.js';
 
 export const JWT_SECRET = process.env.JWT_SECRET || 'pulse-dev-secret-change-me';
 if (!process.env.JWT_SECRET) {
@@ -23,15 +24,28 @@ export function signToken(user) {
 
 export function parseGenres(raw) {
   if (!raw) return [];
-  if (Array.isArray(raw)) return raw;
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) return parsed;
-  } catch { /* ignore */ }
-  if (typeof raw === 'string') {
-    return raw.split(',').map((s) => s.trim()).filter(Boolean);
+  let list = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch { /* fall through to the comma-split form below */ }
+    if (!list.length) list = raw.split(',');
   }
-  return [];
+  // Canonicalise against the shared genre library so legacy spellings ("hiphop",
+  // "R&B/Soul", "PHONK") surface everywhere as their library genre.
+  const seen = new Set();
+  const out = [];
+  for (const entry of list) {
+    const genre = normalizeGenre(entry);
+    if (genre && !seen.has(genre)) {
+      seen.add(genre);
+      out.push(genre);
+    }
+  }
+  return out;
 }
 
 export function publicUser(user) {

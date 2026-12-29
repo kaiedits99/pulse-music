@@ -4,6 +4,7 @@ import Icon from './Icon.jsx';
 import { Spinner, Cover } from './ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import ArtistField from './ArtistField.jsx';
+import GenreSelect from './GenreSelect.jsx';
 import { api } from '../api.js';
 import { useToast } from '../context/ToastContext.jsx';
 
@@ -55,7 +56,7 @@ export function AlbumFormModal({ open, onClose, onSaved, album, artists, default
           </label>
         </div>
         <label className="field"><span>Genre</span>
-          <input value={form.genre} onChange={(e) => setForm((f) => ({ ...f, genre: e.target.value }))} placeholder="e.g. Afrobeats" />
+          <GenreSelect value={form.genre} onChange={(v) => setForm((f) => ({ ...f, genre: v }))} />
         </label>
         <div className="modal-actions">
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>

@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { foldText } from './search.js';
+import { normalizeGenre } from '../client/src/genres.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Account data and uploaded media are private to the service process on POSIX hosts.
 // This also protects SQLite files created later (including WAL sidecars) by default.
@@ -83,6 +84,12 @@ CREATE TABLE IF NOT EXISTS songs (
   provider TEXT,
   external_id TEXT,
   cover_url TEXT,
+  -- Expanded track details: release year, album track number (1-90) and the
+  -- producer / featuring credits, stored as comma-separated artist names.
+  release_year INTEGER,
+  album_number INTEGER,
+  producers TEXT,
+  featured TEXT,
   -- User who uploaded the track. Uploads live in the shared catalog, so this is
   -- only used for provenance and the "My music" view, never for access control.
   uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -91,6 +98,22 @@ CREATE TABLE IF NOT EXISTS songs (
   downloads INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Every participation on a track, one row per artist per role. A comma in an
+-- artist / producer / featuring field means "this is another artist", so each
+-- name gets its own profile and a credit row here. Artist libraries are built
+-- from this table: main artist, producers and featuring all count.
+CREATE TABLE IF NOT EXISTS song_credits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  song_id INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+  artist_id INTEGER NOT NULL REFERENCES artists(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_song_credits_unique ON song_credits(song_id, artist_id, role);
+CREATE INDEX IF NOT EXISTS idx_song_credits_artist ON song_credits(artist_id);
+CREATE INDEX IF NOT EXISTS idx_song_credits_song ON song_credits(song_id);
 
 CREATE TABLE IF NOT EXISTS playlists (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -247,6 +270,34 @@ if (!songColumns.includes('is_public')) {
   db.exec('ALTER TABLE songs ADD COLUMN is_public INTEGER NOT NULL DEFAULT 1');
   db.exec('UPDATE songs SET is_public = 1 WHERE is_public IS NULL');
 }
+// Migration for expanded track details: release year, album track number, credits.
+const detailColumns = db.prepare('PRAGMA table_info(songs)').all().map((column) => column.name);
+if (!detailColumns.includes('release_year')) db.exec('ALTER TABLE songs ADD COLUMN release_year INTEGER');
+if (!detailColumns.includes('album_number')) db.exec('ALTER TABLE songs ADD COLUMN album_number INTEGER');
+if (!detailColumns.includes('producers')) db.exec('ALTER TABLE songs ADD COLUMN producers TEXT');
+if (!detailColumns.includes('featured')) db.exec('ALTER TABLE songs ADD COLUMN featured TEXT');
+// Backfill song_credits from the text credits columns: each comma-separated name
+// becomes an artist profile (if new) and one credit row. Idempotent via the
+// unique index, so it only ever runs once per song/artist/role.
+const seedCredits = db.transaction(() => {
+  const rows = db.prepare('SELECT id, producers, featured FROM songs').all()
+    .filter((s) => s.producers || s.featured);
+  const findArtist = db.prepare('SELECT id FROM artists WHERE LOWER(name) = LOWER(?) LIMIT 1');
+  const insertArtist = db.prepare('INSERT INTO artists (name) VALUES (?)');
+  const insertCredit = db.prepare('INSERT OR IGNORE INTO song_credits (song_id, artist_id, role, position) VALUES (?,?,?,?)');
+  for (const s of rows) {
+    for (const [role, raw] of [['producer', s.producers], ['featured', s.featured]]) {
+      let position = 0;
+      for (const name of String(raw || '').split(/[,;]/).map((n) => n.trim().replace(/\s+/g, ' ').slice(0, 120)).filter(Boolean)) {
+        let a = findArtist.get(name);
+        if (!a) a = { id: insertArtist.run(name).lastInsertRowid };
+        insertCredit.run(s.id, a.id, role, position);
+        position += 1;
+      }
+    }
+  }
+});
+seedCredits();
 
 try {
   db.exec('CREATE INDEX IF NOT EXISTS idx_songs_is_public ON songs(is_public);');
@@ -371,5 +422,70 @@ async function __maybeStartFallback() {
   }
 }
 __maybeStartFallback().catch(() => {});
+
+/**
+ * Genre canonicalisation migration (idempotent): brings every stored genre — songs,
+ * albums, artists, users' favorite genres — onto the shared library spelling, so
+ * "hiphop", "R&B/Soul" and "PHONK" collapse into one discoverable tag instead of
+ * fragmenting the Browse grid. Custom genres the library doesn't know are preserved
+ * verbatim (trimmed). Rows whose value doesn't change aren't rewritten, so this is a
+ * no-op after the first boot.
+ */
+function canonicalizeTableGenres(table) {
+  const rows = db.prepare(`SELECT id, genre FROM ${table} WHERE genre IS NOT NULL AND genre != ''`).all();
+  const update = db.prepare(`UPDATE ${table} SET genre = ? WHERE id = ?`);
+  let changed = 0;
+  db.transaction(() => {
+    for (const row of rows) {
+      const canonical = normalizeGenre(row.genre);
+      if (canonical && canonical !== row.genre) {
+        update.run(canonical, row.id);
+        changed += 1;
+      }
+    }
+  })();
+  return changed;
+}
+
+function canonicalizeFavoriteGenres() {
+  const rows = db.prepare("SELECT id, favorite_genres FROM users WHERE favorite_genres IS NOT NULL AND favorite_genres != ''").all();
+  const update = db.prepare('UPDATE users SET favorite_genres = ? WHERE id = ?');
+  let changed = 0;
+  db.transaction(() => {
+    for (const row of rows) {
+      let list = [];
+      try {
+        const parsed = JSON.parse(row.favorite_genres);
+        if (Array.isArray(parsed)) list = parsed;
+      } catch { /* fall through to the comma-split form */ }
+      if (!list.length) list = String(row.favorite_genres).split(',');
+      const normalized = [];
+      const seen = new Set();
+      for (const entry of list) {
+        const genre = normalizeGenre(entry);
+        if (genre && !seen.has(genre)) {
+          seen.add(genre);
+          normalized.push(genre);
+        }
+      }
+      if (!normalized.length) continue;
+      const json = JSON.stringify(normalized);
+      if (json !== row.favorite_genres) {
+        update.run(json, row.id);
+        changed += 1;
+      }
+    }
+  })();
+  return changed;
+}
+
+try {
+  const n = canonicalizeTableGenres('songs') + canonicalizeTableGenres('albums') + canonicalizeTableGenres('artists');
+  const m = canonicalizeFavoriteGenres();
+  if (n || m) console.log(`[pulse] Canonicalised genres: ${n} profile(s), ${m} favorite-genre list(s).`);
+} catch (err) {
+  // Genre cleanup must never block boot — worst case the new UI simply shows "(current)".
+  console.error('[pulse] Genre canonicalisation skipped:', err.message);
+}
 
 export default db;

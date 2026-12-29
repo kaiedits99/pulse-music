@@ -406,3 +406,35 @@ test('existing databases are cleaned of demo content on boot, keeping real uploa
   }
   assert.ok(!fs.existsSync(path.join(legacyDir, 'seed-manifest.json')));
 });
+
+test('genre writes are canonicalised and recommendations match the full library', async () => {
+  // A phonks-out-of-Other fix, end to end: the user who used to be stuck picking
+  // "Other" can now tag a phonk properly, spellings normalise onto the library
+  // spelling, and a listener who favourites that genre is actually recommended it.
+  // Runs last in the file and restores tokenC's taste, so the shared catalog
+  // assertions in earlier tests stay untouched.
+  const phonk = await upload(tokenC, { title: 'Phonk Drift Nights', artist_name: 'Quiet Listener', genre: '  PHONK ' });
+  assert.equal(phonk.status, 201, JSON.stringify(phonk.body));
+  assert.equal(phonk.body.genre, 'Phonk');
+
+  const stats = (await api('GET', '/api/stats', { token: tokenC })).body;
+  const phonkStat = stats.genres.find((g) => g.genre.toLowerCase() === 'phonk');
+  assert.ok(phonkStat, 'stats lists the track under the canonical Phonk tag');
+  assert.equal(phonkStat.genre, 'Phonk');
+
+  const pref = await api('PUT', '/api/auth/preferences', { token: tokenC, json: { favoriteGenres: ['phonk'] } });
+  assert.equal(pref.status, 200, JSON.stringify(pref.body));
+  assert.deepEqual(pref.body.user.favorite_genres, ['Phonk']);
+
+  const rec = (await api('GET', '/api/songs/recommended', { token: tokenC })).body;
+  assert.deepEqual(rec.user_genres, ['Phonk']);
+  const recTitles = rec.recommendations.map((s) => s.title);
+  const phonkAt = recTitles.indexOf('Phonk Drift Nights');
+  assert.ok(phonkAt >= 0, 'a Phonk fan is recommended the phonk track');
+  // Genre matches lead the list; unrelated tracks only appear via the recent fallback.
+  const afrobeatsAt = recTitles.indexOf('Midnight Drive');
+  if (afrobeatsAt >= 0) assert.ok(phonkAt < afrobeatsAt, '…ahead of the unrelated afrobeats track');
+
+  const restore = await api('PUT', '/api/auth/preferences', { token: tokenC, json: { favoriteGenres: ['Pop'] } });
+  assert.equal(restore.status, 200);
+});

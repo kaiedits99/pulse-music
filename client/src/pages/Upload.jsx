@@ -3,6 +3,8 @@ import { useNavigate, Link } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import { Spinner, PageHero, SectionHead } from '../components/ui.jsx';
 import ArtistField from '../components/ArtistField.jsx';
+import GenreSelect from '../components/GenreSelect.jsx';
+import NumberField from '../components/NumberField.jsx';
 import LinkedTrackField from '../components/LinkedTrackField.jsx';
 import { api } from '../api.js';
 import { useToast } from '../context/ToastContext.jsx';
@@ -10,7 +12,6 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { formatBytes } from '../format.js';
 import { AUDIO_ACCEPT, takeFiles } from '../uploadHandoff.js';
 
-const GENRES = ['Afrobeats', 'Afropop', 'R&B / Soul', 'Afro-fusion', 'Indie Rock', 'Indie Pop', 'Indie Folk', 'Synthpop', 'Alt Pop', 'Indie Dance', 'Electronic', 'Hip-Hop', 'Jazz', 'Gospel', 'Other'];
 const AUDIO_RE = /\.(wav|mp3|m4a|ogg|flac|aac)$/i;
 
 export default function Upload() {
@@ -26,7 +27,10 @@ export default function Upload() {
   const [cover, setCover] = useState(null);
   const [coverUrl, setCoverUrl] = useState(null);
   const [dragging, setDragging] = useState(false);
-  const [form, setForm] = useState({ title: '', artist_name: '', album_id: '', genre: '', is_public: 1 });
+  const [form, setForm] = useState({
+    title: '', artist_name: '', album_id: '', album_title: '', genre: '',
+    release_year: '', album_number: '', producers: '', featured: '', is_public: 1
+  });
   const [confirmRights, setConfirmRights] = useState(false);
   const [previewUrl, setPreviewUrl] = useState(null);
   // Adding a YouTube link is a different kind of "upload": no file, no bulk import.
@@ -59,7 +63,11 @@ export default function Upload() {
     setAudioFiles(files);
     setTrackMetadata(files.map((file) => ({
       title: file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' ').trim(),
-      genre: form.genre || ''
+      genre: form.genre || '',
+      album_number: form.album_number || '',
+      release_year: form.release_year || '',
+      producers: form.producers || '',
+      featured: form.featured || ''
     })));
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(files.length === 1 ? URL.createObjectURL(files[0]) : null);
@@ -107,7 +115,12 @@ export default function Upload() {
     if (form.artist_name.trim()) fd.append('artist_name', form.artist_name.trim());
     else if (mode === 'link' && linked?.artist) fd.append('artist_name', linked.artist);
     if (form.album_id) fd.append('album_id', form.album_id);
+    if (form.album_title.trim()) fd.append('album_title', form.album_title.trim());
     if (form.genre) fd.append('genre', form.genre);
+    if (form.release_year) fd.append('release_year', form.release_year);
+    if (form.album_number) fd.append('album_number', form.album_number);
+    if (form.producers.trim()) fd.append('producers', form.producers.trim());
+    if (form.featured.trim()) fd.append('featured', form.featured.trim());
     fd.append('is_public', form.is_public ? '1' : '0');
 
     if (mode === 'link') {
@@ -255,36 +268,73 @@ export default function Upload() {
                 <h3><Icon name="list" size={17} /> Track metadata &amp; visibility</h3>
                 <span className="section-note">{audioFiles.length} tracks</span>
               </div>
-              <p className="panel-desc">Review the titles, genres, and individual privacy settings for each track before importing.</p>
+              <p className="panel-desc">Review the titles, genres, credits, and individual privacy settings for each track before importing.</p>
               {trackMetadata.map((meta, index) => (
-                <div className="field-row field-row-3" key={`${audioFiles[index].name}-${index}`}>
-                  <label className="field">
-                    <span>Title</span>
-                    <input
-                      value={meta.title}
-                      onChange={(e) => setTrackMetadata((items) => items.map((item, i) => (i === index ? { ...item, title: e.target.value } : item)))}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Genre</span>
-                    <select
-                      value={meta.genre}
-                      onChange={(e) => setTrackMetadata((items) => items.map((item, i) => (i === index ? { ...item, genre: e.target.value } : item)))}
-                    >
-                      <option value="">Use common genre</option>
-                      {GENRES.map((genre) => <option key={genre} value={genre}>{genre}</option>)}
-                    </select>
-                  </label>
-                  <label className="field">
-                    <span>Visibility</span>
-                    <select
-                      value={meta.is_public !== undefined ? meta.is_public : form.is_public}
-                      onChange={(e) => setTrackMetadata((items) => items.map((item, i) => (i === index ? { ...item, is_public: Number(e.target.value) } : item)))}
-                    >
-                      <option value={1}>🌐 Public</option>
-                      <option value={0}>🔒 Private</option>
-                    </select>
-                  </label>
+                <div key={`${audioFiles[index].name}-${index}`} style={{ display: 'grid', gap: 10 }}>
+                  <div className="field-row field-row-3">
+                    <label className="field">
+                      <span>Title</span>
+                      <input
+                        value={meta.title}
+                        onChange={(e) => setTrackMetadata((items) => items.map((item, i) => (i === index ? { ...item, title: e.target.value } : item)))}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Genre</span>
+                      <GenreSelect
+                        value={meta.genre}
+                        placeholder="Use common genre"
+                        onChange={(v) => setTrackMetadata((items) => items.map((item, i) => (i === index ? { ...item, genre: v } : item)))}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Visibility</span>
+                      <select
+                        value={meta.is_public !== undefined ? meta.is_public : form.is_public}
+                        onChange={(e) => setTrackMetadata((items) => items.map((item, i) => (i === index ? { ...item, is_public: Number(e.target.value) } : item)))}
+                      >
+                        <option value={1}>🌐 Public</option>
+                        <option value={0}>🔒 Private</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="field-row field-row-3">
+                    <label className="field">
+                      <span>Album number</span>
+                      <NumberField
+                        value={meta.album_number}
+                        onChange={(v) => setTrackMetadata((items) => items.map((item, i) => (i === index ? { ...item, album_number: v } : item)))}
+                        listId={`bulk-number-${index}`}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Release year</span>
+                      <input
+                        type="number"
+                        min="1900"
+                        max="2100"
+                        value={meta.release_year}
+                        onChange={(e) => setTrackMetadata((items) => items.map((item, i) => (i === index ? { ...item, release_year: e.target.value } : item)))}
+                        placeholder="e.g. 2024"
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Featuring</span>
+                      <input
+                        value={meta.featured}
+                        onChange={(e) => setTrackMetadata((items) => items.map((item, i) => (i === index ? { ...item, featured: e.target.value } : item)))}
+                        placeholder="Artist names, comma-separated"
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Producers</span>
+                      <input
+                        value={meta.producers}
+                        onChange={(e) => setTrackMetadata((items) => items.map((item, i) => (i === index ? { ...item, producers: e.target.value } : item)))}
+                        placeholder="Producer names, comma-separated"
+                      />
+                    </label>
+                  </div>
                 </div>
               ))}
             </section>
@@ -379,21 +429,75 @@ export default function Upload() {
               </label>
               <label className="field">
                 <span>Album (optional)</span>
-                <select value={form.album_id} onChange={(e) => setForm((f) => ({ ...f, album_id: e.target.value }))}>
-                  <option value="">— None —</option>
-                  {albums.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
-                </select>
+                <input
+                  list="upload-album-options"
+                  value={form.album_title}
+                  onChange={(e) => {
+                    const a = albums.find((x) => x.title === e.target.value);
+                    setForm((f) => ({ ...f, album_title: e.target.value, album_id: a?.id || '' }));
+                  }}
+                  placeholder="Type an album title"
+                />
+                <datalist id="upload-album-options">{albums.map((a) => <option key={a.id} value={a.title} />)}</datalist>
+                <small className="muted">Pick an existing album from the suggestions or type a new one — a new title creates the album automatically.</small>
               </label>
             </div>
 
             <label className="field">
               <span>{isBulk ? 'Common genre' : 'Genre'}</span>
-              <select value={form.genre} onChange={(e) => setForm((f) => ({ ...f, genre: e.target.value }))}>
-                <option value="">— Select genre —</option>
-                {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
-              </select>
+              <GenreSelect value={form.genre} onChange={(v) => setForm((f) => ({ ...f, genre: v }))} />
             </label>
-            <p className="field-hint">Genre powers your recommendations and the Browse grid on Home.</p>
+            <p className="field-hint">Hundreds of genres, grouped — or pick “Custom genre…” for anything niche. Genre powers your recommendations and the Browse grid on Home.</p>
+
+            {!isBulk && (
+              <>
+                <div className="field-row">
+                  <label className="field">
+                    <span>Release year (optional)</span>
+                    <input
+                      type="number"
+                      min="1900"
+                      max="2100"
+                      value={form.release_year}
+                      onChange={(e) => setForm((f) => ({ ...f, release_year: e.target.value }))}
+                      placeholder="e.g. 2024"
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Album number</span>
+                    <NumberField
+                      value={form.album_number}
+                      onChange={(v) => setForm((f) => ({ ...f, album_number: v }))}
+                      listId="upload-album-number"
+                    />
+                  </label>
+                </div>
+                <div className="field-row">
+                  <label className="field">
+                    <span>Producers (optional)</span>
+                    <ArtistField
+                      value={form.producers}
+                      onChange={(v) => setForm((f) => ({ ...f, producers: v }))}
+                      artists={artists}
+                      listId="upload-producer-options"
+                      label="Producers"
+                    />
+                    <small className="muted">Producer names, one per comma — every name gets its own artist profile and is credited on the track.</small>
+                  </label>
+                  <label className="field">
+                    <span>Featuring (optional)</span>
+                    <ArtistField
+                      value={form.featured}
+                      onChange={(v) => setForm((f) => ({ ...f, featured: v }))}
+                      artists={artists}
+                      listId="upload-featured-options"
+                      label="Featuring"
+                    />
+                    <small className="muted">Featured artists, one per comma — each gets its own profile and the song shows in their library.</small>
+                  </label>
+                </div>
+              </>
+            )}
           </section>
         </div>
 

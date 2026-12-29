@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import GoogleAuthButton from '../components/GoogleAuthButton.jsx';
+import { FavoriteGenrePicker } from '../components/GenreSelect.jsx';
 import { Spinner } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -10,16 +11,6 @@ import { api } from '../api.js';
 import { getApiUrl, getRuntimeUrl, setRuntimeUrl } from '../config.js';
 import { isBundledShell, isNative } from '../native.js';
 import { formatNumber } from '../format.js';
-
-const GENRE_OPTIONS = [
-  { id: 'Pop', name: 'Pop', desc: 'Vocal anthems & modern hooks', icon: 'music' },
-  { id: 'Indie', name: 'Indie', desc: 'Acoustic warmth & indie anthems', icon: 'wave' },
-  { id: 'Alternative Rock', name: 'Alternative Rock', desc: 'Electric energy & driving guitars', icon: 'sparkle' },
-  { id: 'Rock', name: 'Rock', desc: 'Stadium anthems & powerful riffs', icon: 'trending' },
-  { id: 'K-Pop', name: 'K-Pop', desc: 'Upbeat dance & melodic hooks', icon: 'heart' },
-  { id: 'EDM', name: 'EDM', desc: 'Electronic euphoria & festival drops', icon: 'wave' },
-  { id: 'Other', name: 'Other', desc: 'Afrobeats, R&B, Soul & Fusion', icon: 'sparkle' }
-];
 
 const STEPS = [
   { id: 1, label: 'Account' },
@@ -121,15 +112,6 @@ export default function AuthPage({ initialMode = 'login' }) {
     if (cleanUname.length < 3 || cleanUname.length > 30) return setError('Username must be between 3 and 30 characters');
     setRegStep(3);
     return undefined;
-  };
-
-  const toggleGenre = (genreId) => {
-    if (selectedGenres.includes(genreId)) {
-      setSelectedGenres(selectedGenres.filter((g) => g !== genreId));
-    } else {
-      if (selectedGenres.length >= 3) { toast('You can pick up to 3 favorite genres', 'info'); return; }
-      setSelectedGenres([...selectedGenres, genreId]);
-    }
   };
 
   /* ------------------------------------------------------------- submits */
@@ -494,30 +476,12 @@ export default function AuthPage({ initialMode = 'login' }) {
                     <span className="hero-chip">{selectedGenres.length} / 3</span>
                   </div>
 
-                  <div className="genre-picker-grid">
-                    {GENRE_OPTIONS.map((g) => {
-                      const isSelected = selectedGenres.includes(g.id);
-                      const isMaxAndNotSelected = selectedGenres.length >= 3 && !isSelected;
-                      return (
-                        <button
-                          key={g.id}
-                          type="button"
-                          aria-pressed={isSelected}
-                          className={`genre-card ${isSelected ? 'selected' : ''} ${isMaxAndNotSelected ? 'dimmed' : ''}`}
-                          onClick={() => toggleGenre(g.id)}
-                        >
-                          <div className="gc-header">
-                            <span className="gc-icon-badge"><Icon name={g.icon} size={18} /></span>
-                            <span className={`gc-check-circle ${isSelected ? 'checked' : ''}`}>
-                              {isSelected && <Icon name="check" size={14} />}
-                            </span>
-                          </div>
-                          <span className="gc-name">{g.name}</span>
-                          <span className="gc-desc">{g.desc}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <FavoriteGenrePicker
+                    value={selectedGenres}
+                    onChange={setSelectedGenres}
+                    max={3}
+                    onLimitReached={() => toast('You can pick up to 3 favorite genres', 'info')}
+                  />
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '14px 14px 12px', borderRadius: 14, border: '1px solid var(--border)', background: 'var(--card-2)' }}>
                     <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 13, lineHeight: 1.5, cursor: 'pointer' }}>

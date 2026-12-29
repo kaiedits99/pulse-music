@@ -4,10 +4,11 @@ import Icon from './Icon.jsx';
 import { Spinner } from './ui.jsx';
 import ArtistField from './ArtistField.jsx';
 import LinkedTrackField from './LinkedTrackField.jsx';
+import GenreSelect from './GenreSelect.jsx';
+import NumberField from './NumberField.jsx';
 import { api } from '../api.js';
 import { useToast } from '../context/ToastContext.jsx';
 
-const GENRES = ['Afrobeats', 'Afropop', 'R&B / Soul', 'Afro-fusion', 'Indie Rock', 'Indie Pop', 'Indie Folk', 'Synthpop', 'Alt Pop', 'Indie Dance', 'Electronic', 'Hip-Hop', 'Jazz', 'Gospel', 'Other'];
 
 export default function SongFormModal({ open, onClose, onSaved, song, artists, albums, defaultArtistId }) {
   const { toast } = useToast();
@@ -15,7 +16,9 @@ export default function SongFormModal({ open, onClose, onSaved, song, artists, a
   // A linked track plays through YouTube's player instead of a file we host.
   const [linked, setLinked] = useState(null);
   const [form, setForm] = useState({
-    title: '', artist_id: '', album_id: '', artist_name: '', album_title: '', genre: '', audio: null, source_url: '', cover: null, is_public: 1
+    title: '', artist_id: '', album_id: '', artist_name: '', album_title: '', genre: '',
+    release_year: '', album_number: '', producers: '', featured: '',
+    audio: null, source_url: '', cover: null, is_public: 1
   });
 
   useEffect(() => {
@@ -30,6 +33,10 @@ export default function SongFormModal({ open, onClose, onSaved, song, artists, a
         artist_name: song?.artist_name || artists.find((a) => a.id === song?.artist_id)?.name || '',
         album_title: song?.album_title || albums.find((a) => a.id === song?.album_id)?.title || '',
         genre: song?.genre || '',
+        release_year: song?.release_year ?? '',
+        album_number: song?.album_number ?? '',
+        producers: song?.producers ?? '',
+        featured: song?.featured ?? '',
         audio: null,
         source_url: song?.source_url || '',
         cover: null,
@@ -60,6 +67,10 @@ export default function SongFormModal({ open, onClose, onSaved, song, artists, a
     if (form.album_id) fd.append('album_id', form.album_id);
     if (form.album_title.trim()) fd.append('album_title', form.album_title.trim());
     if (form.genre) fd.append('genre', form.genre);
+    if (form.release_year) fd.append('release_year', form.release_year);
+    if (form.album_number) fd.append('album_number', form.album_number);
+    if (form.producers.trim()) fd.append('producers', form.producers.trim());
+    if (form.featured.trim()) fd.append('featured', form.featured.trim());
     if (form.audio) fd.append('audio', form.audio);
     if (form.source_url.trim()) fd.append('source_url', form.source_url.trim());
     if (form.cover) fd.append('cover', form.cover);
@@ -106,11 +117,32 @@ export default function SongFormModal({ open, onClose, onSaved, song, artists, a
 
         <label className="field">
           <span>Genre</span>
-          <select value={form.genre} onChange={(e) => set('genre', e.target.value)}>
-            <option value="">— Select genre —</option>
-            {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
-          </select>
+          <GenreSelect value={form.genre} onChange={(v) => set('genre', v)} />
         </label>
+
+        <div className="field-row">
+          <label className="field">
+            <span>Release year (optional)</span>
+            <input type="number" min="1900" max="2100" value={form.release_year} onChange={(e) => set('release_year', e.target.value)} placeholder="e.g. 2024" />
+          </label>
+          <label className="field">
+            <span>Album number</span>
+            <NumberField value={form.album_number} onChange={(v) => set('album_number', v)} listId="song-album-number" />
+          </label>
+        </div>
+
+        <div className="field-row">
+          <label className="field">
+            <span>Producers (optional)</span>
+            <ArtistField value={form.producers} onChange={(v) => set('producers', v)} artists={artists} listId="song-producer-options" label="Producers" />
+            <small className="muted">One name per person, separated by commas — every name gets its own artist profile and is credited on the track.</small>
+          </label>
+          <label className="field">
+            <span>Featuring (optional)</span>
+            <ArtistField value={form.featured} onChange={(v) => set('featured', v)} artists={artists} listId="song-featured-options" label="Featuring" />
+            <small className="muted">Featured artists, one name per comma — each gets its own profile and the song shows in their library.</small>
+          </label>
+        </div>
 
         <div className="field">
           <span>Link a YouTube track</span>

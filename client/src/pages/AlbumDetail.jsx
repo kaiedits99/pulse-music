@@ -55,7 +55,19 @@ export default function AlbumDetail() {
     return () => window.removeEventListener(OFFLINE_EVENT, cb);
   }, []);
 
-  const songs = useMemo(() => album?.songs || [], [album]);
+  // Tracks with an album number sort by it (nulls keep their original order),
+  // so the list reads in the album's intended sequence.
+  const songs = useMemo(() => {
+    const list = album?.songs || [];
+    return [...list].sort((a, b) => {
+      const na = Number(a.album_number) || 0;
+      const nb = Number(b.album_number) || 0;
+      if (na && nb && na !== nb) return na - nb;
+      if (na && !nb) return -1;
+      if (!na && nb) return 1;
+      return 0;
+    });
+  }, [album]);
   const totalDuration = useMemo(() => songs.reduce((t, s) => t + (s.duration_seconds || 0), 0), [songs]);
   const offlineCount = songs.filter((s) => isSongDownloaded(s.id)).length;
 
