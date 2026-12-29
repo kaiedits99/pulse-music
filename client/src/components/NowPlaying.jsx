@@ -214,6 +214,10 @@ export default function NowPlaying({ open, onClose }) {
             </>
           )}
           {current.album_title && <span className="tag">{current.album_title}</span>}
+          {current.release_year && <span className="tag">{current.release_year}</span>}
+          {current.album_number && <span className="tag">#{current.album_number}</span>}
+          {current.featured && <span className="tag tag-accent">feat. {current.featured}</span>}
+          {current.producers && <span className="tag tag-accent">prod. {current.producers}</span>}
           {current.genre && <span className="tag tag-accent">{current.genre}</span>}
         </div>
 

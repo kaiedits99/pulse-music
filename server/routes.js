@@ -265,6 +265,62 @@ function findOrCreateArtist(name) {
   return db.prepare('SELECT * FROM artists WHERE id = ?').get(info.lastInsertRowid);
 }
 
+// ---------------------------------------------------------- track details ----
+const YEAR_MIN = 1900;
+const YEAR_MAX = 2100;
+
+/** A plain release year inside the sane range, or null when the input is garbage. */
+function cleanReleaseYear(value) {
+  const n = parseInt(value, 10);
+  return Number.isFinite(n) && n >= YEAR_MIN && n <= YEAR_MAX ? n : null;
+}
+
+/** Album track number: positive, capped at 90 — the number stops at 90. */
+function cleanAlbumNumber(value) {
+  const n = parseInt(value, 10);
+  if (!Number.isFinite(n) || n < 1) return null;
+  return Math.min(90, n);
+}
+
+/**
+ * Producer / featuring credits: a comma- or semicolon-separated list of artist
+ * names. Names are trimmed, de-duplicated case-insensitively and capped at ten,
+ * so credits stay groupable and never overflow a column.
+ */
+function cleanArtistList(value) {
+  const names = [];
+  const seen = new Set();
+  for (const part of String(value || '').split(/[,;]/)) {
+    const name = normaliseArtistName(part);
+    const key = name.toLowerCase();
+    if (name && !seen.has(key)) { seen.add(key); names.push(name); }
+  }
+  return names.slice(0, 10).join(', ');
+}
+
+/**
+ * Resolve the album a track belongs to. An explicit album_id wins; otherwise a
+ * typed album title links to the artist's existing release (case-insensitive)
+ * or creates it — the same find-or-create pattern used for artist names, so an
+ * editable album field on the track form always persists.
+ */
+function resolveUploadAlbum(artistId, body, userId) {
+  if (body.album_id) {
+    const byId = parseInt(body.album_id, 10);
+    if (Number.isInteger(byId)) {
+      const al = db.prepare('SELECT id FROM albums WHERE id = ?').get(byId);
+      if (al) return al.id;
+    }
+  }
+  const title = String(body.album_title || '').trim().slice(0, 200);
+  if (!title) return null;
+  const existing = db.prepare('SELECT id FROM albums WHERE artist_id = ? AND LOWER(title) = LOWER(?) ORDER BY id LIMIT 1').get(artistId, title);
+  if (existing) return existing.id;
+  const info = db.prepare('INSERT INTO albums (title, artist_id, release_year, uploaded_by) VALUES (?,?,?,?)')
+    .run(title, artistId, cleanReleaseYear(body.release_year) || new Date().getFullYear(), userId || null);
+  return info.lastInsertRowid;
+}
+
 /**
  * Resolve the owner of an uploaded song. A typed artist name always wins:
  * it links to an existing profile with the same name (case-insensitive) or
@@ -878,7 +934,7 @@ router.get('/admin/songs', authMiddleware, requireAdmin, (req, res) => {
   let where = [];
   let params = [];
   if (q) {
-    const { sql, params: p } = searchClause(['s.title', 'a.name', 's.genre'], q);
+    const { sql, params: p } = searchClause(['s.title', 'a.name', 's.genre', 's.producers', 's.featured'], q);
     if (sql) { where.push(`(${sql})`); params.push(...p); }
   }
   if (visibility === 'public') where.push('s.is_public = 1');
@@ -905,7 +961,7 @@ router.put('/admin/songs/:id', authMiddleware, requireAdmin, (req, res) => {
   if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid song id' });
   const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(id);
   if (!song) return res.status(404).json({ error: 'Song not found' });
-  const { title, genre, is_public, artist_name } = req.body || {};
+  const { title, genre, is_public, artist_name, release_year, album_number, producers, featured } = req.body || {};
   const updates = [];
   const vals = [];
   if (title !== undefined) {
@@ -926,6 +982,18 @@ router.put('/admin/songs/:id', authMiddleware, requireAdmin, (req, res) => {
       // Update the linked artist's name if there is one, otherwise create/link is out of scope.
       if (song.artist_id) db.prepare('UPDATE artists SET name = ? WHERE id = ?').run(an, song.artist_id);
     }
+  }
+  if (release_year !== undefined) {
+    updates.push('release_year = ?'); vals.push(cleanReleaseYear(release_year));
+  }
+  if (album_number !== undefined) {
+    updates.push('album_number = ?'); vals.push(cleanAlbumNumber(album_number));
+  }
+  if (producers !== undefined) {
+    updates.push('producers = ?'); vals.push(cleanArtistList(producers));
+  }
+  if (featured !== undefined) {
+    updates.push('featured = ?'); vals.push(cleanArtistList(featured));
   }
   if (!updates.length) return res.status(400).json({ error: 'No changes supplied' });
   vals.push(id);
@@ -1208,7 +1276,7 @@ router.get('/songs', optionalAuth, (req, res) => {
   }
 
   // Free-text search: every word must match the track title, the artist or the genre.
-  const search = searchClause(['s.title', 'a.name', 's.genre'], q);
+  const search = searchClause(['s.title', 'a.name', 's.genre', 's.producers', 's.featured'], q);
   if (search.sql) { where.push(search.sql); params.push(...search.params); }
   if (artist_id) { where.push('s.artist_id = ?'); params.push(artist_id); }
   if (album_id) { where.push('s.album_id = ?'); params.push(album_id); }
@@ -1271,7 +1339,7 @@ router.post('/songs/import', authMiddleware, upload.array('audio', 10), keepUplo
   const files = req.files || [];
   if (!files.length) return res.status(400).json({ error: 'Choose at least one audio file' });
   const artistId = resolveUploadArtist(req, req.body);
-  const albumId = req.body.album_id ? parseInt(req.body.album_id, 10) : null;
+  const albumId = resolveUploadAlbum(artistId, req.body, req.user.id);
   const genre = cleanGenre(req.body.genre);
 
   let defaultIsPublic = 1;
@@ -1287,8 +1355,8 @@ router.post('/songs/import', authMiddleware, upload.array('audio', 10), keepUplo
   } catch {
     return res.status(400).json({ error: 'Track metadata is invalid' });
   }
-  const insert = db.prepare(`INSERT INTO songs (title, artist_id, album_id, genre, duration_seconds, file_path, uploaded_by, is_public)
-    VALUES (?,?,?,?,?,?,?,?)`);
+  const insert = db.prepare(`INSERT INTO songs (title, artist_id, album_id, genre, duration_seconds, file_path, uploaded_by, is_public, release_year, album_number, producers, featured)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`);
   const getSong = db.prepare(`SELECT s.*, a.name artist_name, al.title album_title FROM songs s
     JOIN artists a ON a.id = s.artist_id LEFT JOIN albums al ON al.id = s.album_id WHERE s.id = ?`);
   const imported = db.transaction(() => files.map((file, index) => {
@@ -1296,13 +1364,17 @@ router.post('/songs/import', authMiddleware, upload.array('audio', 10), keepUplo
     const fallbackTitle = path.basename(file.originalname, path.extname(file.originalname)).replace(/[-_]+/g, ' ').trim();
     const title = String(meta.title || fallbackTitle || 'Untitled track').trim().slice(0, 250) || 'Untitled track';
     const trackGenre = cleanGenre(meta.genre || genre);
+    const trackYear = cleanReleaseYear(meta.release_year ?? req.body.release_year);
+    const trackNumber = cleanAlbumNumber(meta.album_number ?? req.body.album_number);
+    const trackProducers = cleanArtistList(meta.producers ?? req.body.producers);
+    const trackFeatured = cleanArtistList(meta.featured ?? req.body.featured);
     let trackIsPublic = defaultIsPublic;
     if (meta.is_public !== undefined) {
       const v = String(meta.is_public).toLowerCase();
       trackIsPublic = (v === '0' || v === 'false' || v === 'private') ? 0 : 1;
     }
     const duration = wavDuration(file.path) || 0;
-    const id = insert.run(title, artistId, albumId, trackGenre, duration, '/media/uploads/' + file.filename, req.user.id, trackIsPublic).lastInsertRowid;
+    const id = insert.run(title, artistId, albumId, trackGenre, duration, '/media/uploads/' + file.filename, req.user.id, trackIsPublic, trackYear, trackNumber, trackProducers, trackFeatured).lastInsertRowid;
     return getSong.get(id);
   }))();
   res.status(201).json({ imported, count: imported.length });
@@ -1329,7 +1401,7 @@ router.post('/songs', authMiddleware, upload.fields([{ name: 'audio', maxCount: 
   if (linked) { filePath = null; sourceUrl = null; }
 
   const duration = wavDuration(audioFile ? audioFile.path : '') || parseFloat(body.duration) || 0;
-  const albumId = body.album_id ? parseInt(body.album_id, 10) : null;
+  const albumId = resolveUploadAlbum(artistId, body, req.user.id);
 
   let coverUrl = null;
   if (coverFile) coverUrl = '/media/uploads/' + coverFile.filename;
@@ -1346,12 +1418,14 @@ router.post('/songs', authMiddleware, upload.fields([{ name: 'audio', maxCount: 
   }
 
   const info = db.prepare(
-    `INSERT INTO songs (title, artist_id, album_id, genre, duration_seconds, file_path, source_url, provider, external_id, cover_url, uploaded_by, is_public)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO songs (title, artist_id, album_id, genre, duration_seconds, file_path, source_url, provider, external_id, cover_url, uploaded_by, is_public, release_year, album_number, producers, featured)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).run(
     title, artistId, albumId, cleanGenre(body.genre), duration, filePath, sourceUrl,
     linked ? linked.provider : null, linked ? linked.external_id : null,
-    coverUrl, req.user.id, isPublic
+    coverUrl, req.user.id, isPublic,
+    cleanReleaseYear(body.release_year), cleanAlbumNumber(body.album_number),
+    cleanArtistList(body.producers), cleanArtistList(body.featured)
   );
 
   const s = db.prepare(`
@@ -1403,7 +1477,9 @@ router.put('/songs/:id', authMiddleware, upload.fields([{ name: 'audio', maxCoun
     artistId = existing.artist_id;
   }
 
-  const albumId = body.album_id !== undefined ? (body.album_id ? parseInt(body.album_id, 10) : null) : existing.album_id;
+  const albumId = body.album_id !== undefined
+    ? (body.album_id ? parseInt(body.album_id, 10) : null)
+    : (body.album_title !== undefined ? resolveUploadAlbum(artistId, body, req.user.id) : existing.album_id);
   const audioFile = req.files && req.files.audio && req.files.audio[0];
   const coverFile = req.files && req.files.cover && req.files.cover[0];
 
@@ -1437,11 +1513,16 @@ router.put('/songs/:id', authMiddleware, upload.fields([{ name: 'audio', maxCoun
   }
 
   db.prepare(
-    `UPDATE songs SET title=?, artist_id=?, album_id=?, genre=?, duration_seconds=?, file_path=?, source_url=?, provider=?, external_id=?, cover_url=?, is_public=? WHERE id=?`
+    `UPDATE songs SET title=?, artist_id=?, album_id=?, genre=?, duration_seconds=?, file_path=?, source_url=?, provider=?, external_id=?, cover_url=?, is_public=?, release_year=?, album_number=?, producers=?, featured=? WHERE id=?`
   ).run(
     title, artistId, albumId, body.genre !== undefined ? cleanGenre(body.genre) : existing.genre, duration,
     filePath, sourceUrl, linked ? linked.provider : null, linked ? linked.external_id : null,
-    coverUrl, isPublic, existing.id
+    coverUrl, isPublic,
+    body.release_year !== undefined ? cleanReleaseYear(body.release_year) : existing.release_year,
+    body.album_number !== undefined ? cleanAlbumNumber(body.album_number) : existing.album_number,
+    body.producers !== undefined ? cleanArtistList(body.producers) : existing.producers,
+    body.featured !== undefined ? cleanArtistList(body.featured) : existing.featured,
+    existing.id
   );
   // Files that this edit replaced: the audio only when it was swapped for a link, the cover when replaced.
   releaseMedia([

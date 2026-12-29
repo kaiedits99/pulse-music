@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import GenreSelect from '../components/GenreSelect.jsx';
+import NumberField from '../components/NumberField.jsx';
 import { PageHero, SectionHead, EmptyState, Spinner } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -116,7 +117,12 @@ export default function Admin() {
 
   const handleEditOpen = (song) => {
     setEditing(song);
-    setEditForm({ title: song.title || '', genre: song.genre || '', artist_name: song.artist_name || '', is_public: song.is_public ? 1 : 0 });
+    setEditForm({
+      title: song.title || '', genre: song.genre || '', artist_name: song.artist_name || '',
+      is_public: song.is_public ? 1 : 0,
+      release_year: song.release_year ?? '', album_number: song.album_number ?? '',
+      producers: song.producers || '', featured: song.featured || ''
+    });
   };
 
   const handleEditSave = async () => {
@@ -129,7 +135,11 @@ export default function Admin() {
         title,
         genre: editForm.genre.trim(),
         artist_name: editForm.artist_name.trim(),
-        is_public: Number(editForm.is_public)
+        is_public: Number(editForm.is_public),
+        release_year: editForm.release_year,
+        album_number: editForm.album_number,
+        producers: editForm.producers.trim(),
+        featured: editForm.featured.trim()
       });
       setSongs(prev => prev.map(s => s.id === editing.id ? { ...s, ...updated.song } : s));
       // If we have overview, patch recent songs as well
@@ -508,6 +518,24 @@ export default function Admin() {
                   <option value="1">Public — visible to everyone</option>
                   <option value="0">Banned / Private — hidden from site</option>
                 </select>
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <label style={{ display: 'grid', gap: 6 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--muted)' }}>Release year</span>
+                  <input type="number" min="1900" max="2100" value={editForm.release_year} onChange={e => setEditForm(f => ({ ...f, release_year: e.target.value }))} style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--card-2)', fontSize: 14 }} placeholder="e.g. 2024" />
+                </label>
+                <label style={{ display: 'grid', gap: 6 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--muted)' }}>Album number</span>
+                  <NumberField value={editForm.album_number} onChange={(v) => setEditForm(f => ({ ...f, album_number: v }))} listId="admin-album-number" />
+                </label>
+              </div>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--muted)' }}>Featuring</span>
+                <input value={editForm.featured} onChange={e => setEditForm(f => ({ ...f, featured: e.target.value }))} maxLength={400} style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--card-2)', fontSize: 14 }} placeholder="Featured artists, comma-separated" />
+              </label>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--muted)' }}>Producers</span>
+                <input value={editForm.producers} onChange={e => setEditForm(f => ({ ...f, producers: e.target.value }))} maxLength={400} style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--card-2)', fontSize: 14 }} placeholder="Producer names, comma-separated" />
               </label>
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
                 <button className="btn btn-ghost" onClick={() => setEditing(null)} disabled={savingEdit}>Cancel</button>

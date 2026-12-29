@@ -173,6 +173,8 @@ export default function SongTable({
                         )}
                       </span>
                       <span className="t-artist">{song.artist_name}</span>
+                      {song.featured && <span className="t-credit t-credit-feat">feat. {song.featured}</span>}
+                      {song.producers && <span className="t-credit">prod. {song.producers}</span>}
                     </div>
                   </div>
                 </td>

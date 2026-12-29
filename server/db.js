@@ -84,6 +84,12 @@ CREATE TABLE IF NOT EXISTS songs (
   provider TEXT,
   external_id TEXT,
   cover_url TEXT,
+  -- Expanded track details: release year, album track number (1-90) and the
+  -- producer / featuring credits, stored as comma-separated artist names.
+  release_year INTEGER,
+  album_number INTEGER,
+  producers TEXT,
+  featured TEXT,
   -- User who uploaded the track. Uploads live in the shared catalog, so this is
   -- only used for provenance and the "My music" view, never for access control.
   uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -248,6 +254,12 @@ if (!songColumns.includes('is_public')) {
   db.exec('ALTER TABLE songs ADD COLUMN is_public INTEGER NOT NULL DEFAULT 1');
   db.exec('UPDATE songs SET is_public = 1 WHERE is_public IS NULL');
 }
+// Migration for expanded track details: release year, album track number, credits.
+const detailColumns = db.prepare('PRAGMA table_info(songs)').all().map((column) => column.name);
+if (!detailColumns.includes('release_year')) db.exec('ALTER TABLE songs ADD COLUMN release_year INTEGER');
+if (!detailColumns.includes('album_number')) db.exec('ALTER TABLE songs ADD COLUMN album_number INTEGER');
+if (!detailColumns.includes('producers')) db.exec('ALTER TABLE songs ADD COLUMN producers TEXT');
+if (!detailColumns.includes('featured')) db.exec('ALTER TABLE songs ADD COLUMN featured TEXT');
 
 try {
   db.exec('CREATE INDEX IF NOT EXISTS idx_songs_is_public ON songs(is_public);');
