@@ -25,23 +25,31 @@ if (!fs.existsSync(dbPath)) {
 }
 const db = new Database(dbPath);
 try {
-  const existingEmail = db.prepare('SELECT id, role FROM users WHERE LOWER(email) = LOWER(?)').get(email);
+  const existingEmail = db.prepare('SELECT id, role, password_hash FROM users WHERE LOWER(email) = LOWER(?)').get(email);
   const existingUsername = db.prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?)').get(username);
   if (existingUsername && existingUsername.id !== existingEmail?.id) {
     throw new Error('That username is already in use. Choose a different PULSE_ADMIN_USERNAME.');
   }
-  const hash = await bcrypt.hash(password, 12);
-  const now = new Date().toISOString();
-  if (existingEmail) {
-    db.prepare(`UPDATE users SET name = ?, username = ?, password_hash = ?, role = 'admin',
-      email_verified_at = ?, auth_version = auth_version + 1 WHERE id = ?`)
-      .run(name.slice(0, 80), username, hash, now, existingEmail.id);
+  // This script runs on every boot (see start-with-litestream.sh). Re-provisioning an
+  // account that is already an admin with the same password must be a no-op: bumping
+  // auth_version here would invalidate every token and session cookie for that account,
+  // breaking the operator's login after every deploy.
+  if (existingEmail && existingEmail.role === 'admin' && await bcrypt.compare(password, existingEmail.password_hash)) {
+    console.log(`Administrator ${email} is already provisioned; nothing to change. No tokens were invalidated.`);
   } else {
-    db.prepare(`INSERT INTO users (name, username, email, password_hash, role, favorite_genres, email_verified_at, created_at)
-      VALUES (?, ?, ?, ?, 'admin', '[]', ?, ?)`)
-      .run(name.slice(0, 80), username, email, hash, now, now);
+    const hash = await bcrypt.hash(password, 12);
+    const now = new Date().toISOString();
+    if (existingEmail) {
+      db.prepare(`UPDATE users SET name = ?, username = ?, password_hash = ?, role = 'admin',
+        email_verified_at = ?, auth_version = auth_version + 1 WHERE id = ?`)
+        .run(name.slice(0, 80), username, hash, now, existingEmail.id);
+    } else {
+      db.prepare(`INSERT INTO users (name, username, email, password_hash, role, favorite_genres, email_verified_at, created_at)
+        VALUES (?, ?, ?, ?, 'admin', '[]', ?, ?)`)
+        .run(name.slice(0, 80), username, email, hash, now, now);
+    }
+    console.log(`Administrator provisioned for ${email}. No credentials were written to logs.`);
   }
-  console.log(`Administrator provisioned for ${email}. No credentials were written to logs.`);
 } finally {
   db.close();
 }
