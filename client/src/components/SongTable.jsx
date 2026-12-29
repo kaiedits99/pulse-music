@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import Icon from './Icon.jsx';
 import { Cover } from './ui.jsx';
-import { formatDuration, formatNumber } from '../format.js';
+import { formatDuration, formatNumber, formatArtistWithFeaturing } from '../format.js';
 import { api } from '../api.js';
 import { usePlayer } from '../context/PlayerContext.jsx';
 import { useFavorites, isLikeable } from '../context/FavoritesContext.jsx';
@@ -172,8 +172,7 @@ export default function SongTable({
                           <span className="offline-badge" title="Available offline"><Icon name="download" size={12} /></span>
                         )}
                       </span>
-                      <span className="t-artist">{song.artist_name}</span>
-                      {song.featured && <span className="t-credit t-credit-feat">feat. {song.featured}</span>}
+                      <span className="t-artist">{formatArtistWithFeaturing(song.artist_name, song.featured)}</span>
                       {song.producers && <span className="t-credit">prod. {song.producers}</span>}
                     </div>
                   </div>

@@ -66,6 +66,11 @@ export default function NowPlaying({ open, onClose }) {
   const epSaved = !!current.saved;
   const downloaded = isSongDownloaded(current.id);
 
+  // Featured artists ride along with the main artist on the track line:
+  // "Maroon 5 (feat. Future)" instead of just the main name.
+  const featuredNames = String(current.featured || '').split(/[,;]/).map((n) => n.trim()).filter(Boolean);
+  const featuredSuffix = featuredNames.length ? ` (feat. ${featuredNames.join(', ')})` : '';
+
   const toggleOffline = async () => {
     if (downloaded) { await removeOffline(current.id); toast('Removed from your offline music', 'info'); return; }
     if (!hasPlayableAudio(current)) { toast('This track has no audio to save yet', 'error'); return; }
@@ -127,13 +132,13 @@ export default function NowPlaying({ open, onClose }) {
 
         <div className="np-meta">
           <h2>{current.title}</h2>
-          {isEp && current.podcast_id ? (
+          {(isEp && current.podcast_id ? (
             <Link to={`/podcasts/${current.podcast_id}`} onClick={onClose}>{current.artist_name}</Link>
           ) : current.artist_id ? (
             <Link to={`/artists/${current.artist_id}`} onClick={onClose}>{current.artist_name}</Link>
           ) : (
             <span className="np-artist">{current.artist_name}</span>
-          )}
+          ))}{featuredSuffix}
         </div>
 
         <div className="np-progress">
@@ -216,7 +221,6 @@ export default function NowPlaying({ open, onClose }) {
           {current.album_title && <span className="tag">{current.album_title}</span>}
           {current.release_year && <span className="tag">{current.release_year}</span>}
           {current.album_number && <span className="tag">#{current.album_number}</span>}
-          {current.featured && <span className="tag tag-accent">feat. {current.featured}</span>}
           {current.producers && <span className="tag tag-accent">prod. {current.producers}</span>}
           {current.genre && <span className="tag tag-accent">{current.genre}</span>}
         </div>

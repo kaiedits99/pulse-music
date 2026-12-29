@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import Icon from './Icon.jsx';
 import { Cover } from './ui.jsx';
-import { formatNumber, timeAgo, plural } from '../format.js';
+import { formatNumber, timeAgo, plural, formatArtistWithFeaturing } from '../format.js';
 
 /**
  * The card from the Pulse design: square (or round) artwork with a type badge,
@@ -127,7 +127,7 @@ export function TrackCard({ song, onPlay, badge }) {
       type={badge || 'Track'}
       cover={song.cover_url || song.album_cover}
       title={song.title}
-      subtitle={song.artist_name}
+      subtitle={formatArtistWithFeaturing(song.artist_name, song.featured)}
       meta={song.genre ? { icon: 'wave', text: song.genre } : { icon: 'playCircle', text: `${formatNumber(song.plays)} plays` }}
       onPlay={onPlay}
       playLabel={`Play ${song.title}`}
