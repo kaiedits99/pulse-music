@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import Icon from './Icon.jsx';
 import { Cover, SectionHead } from './ui.jsx';
 import { CollectionCard } from './Cards.jsx';
-import { formatNumber } from '../format.js';
+import { formatNumber, formatArtistWithFeaturing } from '../format.js';
 
 /** Horizontal, snap-scrolling row of track cards. */
 export default function DiscoverRow({ title, icon, songs, onPlay, seeAll, note }) {
@@ -23,7 +23,7 @@ export default function DiscoverRow({ title, icon, songs, onPlay, seeAll, note }
             type="Track"
             cover={song.cover_url || song.album_cover}
             title={song.title}
-            subtitle={song.artist_name}
+            subtitle={formatArtistWithFeaturing(song.artist_name, song.featured)}
             meta={{ icon: 'playCircle', text: `${formatNumber(song.plays)} plays` }}
             onPlay={() => onPlay(songs, i)}
             playLabel={`Play ${song.title}`}
@@ -46,7 +46,7 @@ export function MiniTrackList({ songs, onPlay }) {
           </div>
           <div className="library-row-body">
             <strong>{song.title}</strong>
-            <small>{song.artist_name}</small>
+            <small>{formatArtistWithFeaturing(song.artist_name, song.featured)}</small>
           </div>
           <span className="library-row-actions">
             <Icon name="play" size={16} />

@@ -23,6 +23,16 @@ export function formatNumber(n) {
   return String(n);
 }
 
+/**
+ * "Maroon 5 (feat. Future)" — featured artists stay visible next to the main
+ * artist, so nobody has to dig into the track's credits to see who is on it.
+ */
+export function formatArtistWithFeaturing(artist, featured) {
+  const main = artist || 'Unknown artist';
+  const names = String(featured || '').split(/[,;]/).map((n) => n.trim()).filter(Boolean);
+  return names.length ? `${main} (feat. ${names.join(', ')})` : main;
+}
+
 /** "1 track" / "3 tracks" — counts in a small, real catalog are very often 1. */
 export function plural(n, word) {
   const count = Number(n) || 0;
