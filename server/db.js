@@ -20,7 +20,7 @@ for (const d of [dataDir, uploadsDir]) {
   if (process.platform !== 'win32') fs.chmodSync(d, 0o700);
 }
 
-const dbPath = path.join(dataDir, 'pulse.db');
+export const dbPath = path.join(dataDir, 'pulse.db');
 const db = new Database(dbPath);
 if (process.platform !== 'win32') fs.chmodSync(dbPath, 0o600);
 db.pragma('journal_mode = WAL');

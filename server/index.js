@@ -6,8 +6,9 @@ import { fileURLToPath } from 'url';
 import routes from './routes.js';
 import chatRoutes from './chat-routes.js';
 import { startChatCleanup } from './chat.js';
-import db, { dataDir, uploadsDir } from './db.js';
+import db, { dbPath, dataDir, uploadsDir } from './db.js';
 import { purgeLegacyDemoData } from './legacy-demo-cleanup.js';
+import { cleanupUsers } from './cleanup-users.js';
 import { storage, redirectToBucket } from './media.js';
 import { dataSafety, describeDataSafety } from './persistence.js';
 import { keepAwakeConfig, formatWakeHours, startKeepAwake } from './keepalive.js';
@@ -188,6 +189,19 @@ try {
   }
 } catch (err) {
   console.error('[pulse] Legacy demo cleanup failed — starting anyway:', err.message);
+}
+
+// One-off account cleanup: set PULSE_CLEANUP_USERS=1 to remove every non-admin
+// account at boot (see scripts/cleanup-users.mjs for the dry-run preview). This
+// is how the deployed database is cleaned — Render's free tier has no shell, so
+// the app has to do it. Unset the variable after the run; the operation is
+// idempotent, so a repeat with no non-admins is a safe no-op.
+if (/^(1|true|yes)$/i.test(String(process.env.PULSE_CLEANUP_USERS || ''))) {
+  try {
+    cleanupUsers(db, { execute: true, log: console.log, dbPath });
+  } catch (err) {
+    console.error('[pulse] Account cleanup failed — starting anyway:', err.message);
+  }
 }
 
 console.log(`[pulse] Uploads are kept on ${storage.describe()}.`);
