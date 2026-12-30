@@ -139,6 +139,7 @@ export default function NowPlaying({ open, onClose }) {
           ) : (
             <span className="np-artist">{current.artist_name}</span>
           ))}{featuredSuffix}
+          {current.producers && <div className="np-artist">Prod. {current.producers}</div>}
         </div>
 
         <div className="np-progress">
@@ -218,12 +219,15 @@ export default function NowPlaying({ open, onClose }) {
               )}
             </>
           )}
-          {current.album_title && <span className="tag">{current.album_title}</span>}
-          {current.release_year && <span className="tag">{current.release_year}</span>}
-          {current.album_number && <span className="tag">#{current.album_number}</span>}
-          {current.producers && <span className="tag tag-accent">prod. {current.producers}</span>}
-          {current.genre && <span className="tag tag-accent">{current.genre}</span>}
         </div>
+        {(current.album_title || current.release_year || current.album_number || current.genre) && (
+          <div className="np-tags">
+            {current.album_title && <span className="tag">{current.album_title}</span>}
+            {current.release_year && <span className="tag">{current.release_year}</span>}
+            {current.album_number && <span className="tag">#{current.album_number}</span>}
+            {current.genre && <span className="tag tag-accent">{current.genre}</span>}
+          </div>
+        )}
 
         {queue.length > 1 && (
           <div className="np-queue">
