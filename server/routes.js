@@ -8,6 +8,7 @@ import { searchClause } from './search.js';
 import { hashPassword, verifyPassword, signToken, publicUser, parseGenres, authMiddleware, optionalAuth } from './auth.js';
 import { isEmailConfigured, sendPasswordResetEmail, sendVerificationEmail } from './email.js';
 import { storage, keepUploads, sendDownload, releaseMedia } from './media.js';
+import { audioDuration } from './audio-duration.js';
 import { describeLink, readLinkedFields, unsupportedProvider, parseYouTubeId, badRequest } from './youtube.js';
 import { dataSafety } from './persistence.js';
 import { normalizeGenre, genreMatchNeedles, escapeLikePattern } from '../client/src/genres.js';
@@ -156,20 +157,6 @@ const upload = multer({
     cb(Object.assign(new Error('Unexpected upload field'), { status: 400 }));
   }
 });
-
-function wavDuration(filePath) {
-  try {
-    if (!/\.wav$/i.test(filePath)) return null;
-    const fd = fs.openSync(filePath, 'r');
-    const header = Buffer.alloc(44);
-    fs.readSync(fd, header, 0, 44, 0);
-    fs.closeSync(fd);
-    const sampleRate = header.readUInt32LE(24);
-    const dataSize = header.readUInt32LE(40);
-    if (!sampleRate) return null;
-    return Math.round((dataSize / (sampleRate * 2)) * 100) / 100;
-  } catch { return null; }
-}
 
 // ---------- Helpers ----------
 function sanitizeSourceUrl(value) {
@@ -1409,7 +1396,7 @@ router.post('/songs/import', authMiddleware, upload.array('audio', 10), keepUplo
       const v = String(meta.is_public).toLowerCase();
       trackIsPublic = (v === '0' || v === 'false' || v === 'private') ? 0 : 1;
     }
-    const duration = wavDuration(file.path) || 0;
+    const duration = audioDuration(file.path) || 0;
     const id = insert.run(title, artistId, albumId, trackGenre, duration, '/media/uploads/' + file.filename, req.user.id, trackIsPublic, trackYear, trackNumber, trackProducers, trackFeatured).lastInsertRowid;
     relinkSongCredits(id, [
       ['artist', meta.artist_name || req.body.artist_name],
@@ -1441,7 +1428,7 @@ router.post('/songs', authMiddleware, upload.fields([{ name: 'audio', maxCount: 
   // A linked track owns no media: it plays through the provider's embed player.
   if (linked) { filePath = null; sourceUrl = null; }
 
-  const duration = wavDuration(audioFile ? audioFile.path : '') || parseFloat(body.duration) || 0;
+  const duration = audioDuration(audioFile ? audioFile.path : '') || parseFloat(body.duration) || 0;
   const albumId = resolveUploadAlbum(artistId, body, req.user.id);
 
   let coverUrl = null;
@@ -1549,7 +1536,7 @@ router.put('/songs/:id', authMiddleware, upload.fields([{ name: 'audio', maxCoun
   }
   if (!filePath && !sourceUrl && !linked) return res.status(400).json({ error: 'A playable audio source is required' });
   let duration = existing.duration_seconds;
-  if (audioFile) duration = wavDuration(audioFile.path) || parseFloat(body.duration) || duration;
+  if (audioFile) duration = audioDuration(audioFile.path) || parseFloat(body.duration) || duration;
 
   let coverUrl = existing.cover_url;
   if (coverFile) coverUrl = '/media/uploads/' + coverFile.filename;
@@ -2173,7 +2160,7 @@ router.post('/podcasts/:id/episodes', authMiddleware, upload.fields([{ name: 'au
   if (!audioFile) return res.status(400).json({ error: 'Choose an audio file for this episode' });
   const coverFile = req.files && req.files.cover && req.files.cover[0];
   const nextNumber = db.prepare('SELECT COALESCE(MAX(episode_number), 0) + 1 AS n FROM episodes WHERE podcast_id = ?').get(show.id).n;
-  const duration = wavDuration(audioFile.path) || parseFloat(req.body.duration) || 0;
+  const duration = audioDuration(audioFile.path) || parseFloat(req.body.duration) || 0;
   const info = db.prepare(`INSERT INTO episodes
       (podcast_id, title, description, episode_number, season, duration_seconds, file_path, cover_url)
       VALUES (?,?,?,?,?,?,?,?)`).run(
