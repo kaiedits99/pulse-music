@@ -139,7 +139,7 @@ export default function NowPlaying({ open, onClose }) {
           ) : (
             <span className="np-artist">{current.artist_name}</span>
           ))}{featuredSuffix}
-          {current.producers && <div className="np-artist">prod. {current.producers}</div>}
+          {current.producers && <div className="np-artist">Prod. {current.producers}</div>}
         </div>
 
         <div className="np-progress">
