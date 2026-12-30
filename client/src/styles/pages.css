@@ -267,6 +267,7 @@
 .np-play:hover { transform: scale(1.06); background: var(--play-hover); }
 [data-theme='light'] .np-play { color: #fff; }
 .np-extra { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
+.np-tags { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .np-queue { width: 100%; max-width: 560px; }
 .np-queue h4 {
   font-size: 11px;
